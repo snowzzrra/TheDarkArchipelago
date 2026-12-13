@@ -16,7 +16,10 @@ On Linux, also set the game's Steam launch options to `WINEDLLOVERRIDES="winmm=n
 ## Play
 
 1. Open the Archipelago Launcher and choose **DOOM The Dark Ages Client**.
-2. Enter the server, your name and the password, then **Play**.
+2. Enter the server address and click **Connect**.
+3. Follow the prompts for your room password (if needed) and slot name.
+4. Once connected, type `/launch` in chat to start the game through Steam.
+   Leave the client open for chat and hints.
 
 Each room has its own progress, apart from your normal campaigns.
 
@@ -26,6 +29,9 @@ Delete `mods/TheDarkArchipelago`, `winmm.dll` and `catalog.json`, then verify th
 
 ## Problems
 
-If the game never connects, check that `winmm.dll` is next to `DOOMTheDarkAges.exe` (and the
-launch option on Linux). For anything else, [open an issue](https://github.com/snowzzrra/TheDarkArchipelago/issues/new/choose)
-with `modloader_log.txt` from the game folder.
+If the game never connects, check `%LOCALAPPDATA%\TheDarkArchipelago\maykr.log`
+in your Windows or Proton profile. Look for `Connected. Campaign history verified.`
+If the log is missing, check the location of `winmm.dll` and the launch option on Linux.
+When [reporting a problem](https://github.com/snowzzrra/TheDarkArchipelago/issues/new/choose),
+include the relevant lines from `maykr.log` and `modloader_log.txt`. Keep `connection.json`
+private because it can contain your room password.

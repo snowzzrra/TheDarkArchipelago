@@ -30,12 +30,16 @@ Atlan Resource Extractor, pointing `input_folder` to your game install and
 ## How the pieces fit
 
 1. The APWorld generates the room and sends the game its options through slot data.
-2. The client component writes the server, slot and password to
-   `%LOCALAPPDATA%\TheDarkArchipelago\connection.json` and starts the game through Steam.
+2. The client uses Archipelago's text interface and connects with the `TextOnly` tag.
+   After the server accepts the slot, it writes a five-minute request to
+   `%LOCALAPPDATA%\TheDarkArchipelago\connection.json`. The `/launch` command refreshes
+   the request and starts the game through Steam. The client stays open for chat and hints.
 3. The mod replaces checks in the maps with console commands: `tda_check`, `tda_buy`,
    `tda_mastery` and `tda_finish`.
-4. Maykr Core, loaded as `winmm.dll`, registers those commands, connects to the server
-   with apclientpp, sends checks and gives received items in the game.
+4. The `winmm.dll` proxy forwards multimedia calls for the launcher, Steam and the game.
+   Only the game consumes the request. Maykr checks the build and requires one match
+   for each signature before installing hooks. It registers the commands, connects with
+   apclientpp, sends checks and gives received items in the game.
 
 Each room keeps its state in
 `%LOCALAPPDATA%\TheDarkArchipelago\campaigns\<SteamID>\<seed>\<team>-<slot>\`.
