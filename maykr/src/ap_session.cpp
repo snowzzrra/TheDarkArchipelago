@@ -89,6 +89,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             fail("Room seed changed. Relaunch the client.");
             return;
         }
+        log("Room info received. Authenticating slot.");
         ap.ConnectSlot(config.slot, config.password, 0b111, {"AP"}, {0, 6, 7});
     });
     ap.set_slot_refused_handler([&](const std::list<std::string>&) {
@@ -113,6 +114,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         }
         connected = syncing = true;
         synced = false;
+        log("Slot connected. Syncing campaign history.");
         ap.Sync();
     }));
     ap.set_items_received_handler(guarded([&](const std::list<NetworkItem>& batch) {

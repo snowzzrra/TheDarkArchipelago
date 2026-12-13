@@ -55,5 +55,7 @@ private:
     Clock::time_point visible_until{};
 };
 
-void start();
+void log_line(std::string_view message) noexcept;
+bool supported_build();
+void start() noexcept;
 }

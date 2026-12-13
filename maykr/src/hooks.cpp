@@ -4,10 +4,28 @@
 #include <MinHook.h>
 #include <intrin.h>
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <thread>
 
 namespace maykr {
+void log_line(std::string_view message) noexcept {
+    try {
+        SYSTEMTIME time;
+        GetLocalTime(&time);
+        const auto line = std::format("[{:04}-{:02}-{:02} {:02}:{:02}:{:02} pid={}] {}\n",
+            time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, GetCurrentProcessId(), message);
+        OutputDebugStringA(line.c_str());
+        static std::mutex output;
+        std::scoped_lock guard(output);
+        const auto root = local_folder();
+        fs::create_directories(root);
+        std::ofstream(root / "maykr.log", std::ios::app) << line;
+    } catch (...) {
+        OutputDebugStringA("[Maykr] Cannot write maykr.log.\n");
+    }
+}
+
 namespace {
 using namespace std::chrono_literals;
 using Pump = void (*)(Ptr, Ptr);
@@ -31,15 +49,6 @@ uint64_t steam_account() {
     if (!handle || !user || !id || !handle()) return 0;
     auto current = user();
     return current ? id(current) : 0;
-}
-
-void log_line(const std::string& message) noexcept {
-    OutputDebugStringA(("[Maykr] " + message + "\n").c_str());
-    try {
-        static std::mutex output;
-        std::scoped_lock guard(output);
-        std::ofstream(local_folder() / "maykr.log", std::ios::app) << message << '\n';
-    } catch (...) {}
 }
 
 struct Event {
@@ -314,39 +323,68 @@ void pump(Ptr system, Ptr map) {
 void install(Bridge& b) {
     const auto status = MH_Initialize();
     if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) throw std::runtime_error("Cannot initialize Maykr hooks.");
-    auto hook = []<class T>(Ptr address, T handler, T& original) {
-        if (MH_CreateHook(address, reinterpret_cast<void*>(handler), reinterpret_cast<void**>(&original)) != MH_OK ||
-            MH_QueueEnableHook(address) != MH_OK) throw std::runtime_error("Cannot install Maykr hook.");
+    auto hook = []<class T>(const char* name, Ptr address, T handler, T& original) {
+        auto result = MH_CreateHook(address, reinterpret_cast<void*>(handler), reinterpret_cast<void**>(&original));
+        if (result == MH_OK) result = MH_QueueEnableHook(address);
+        if (result != MH_OK)
+            throw std::runtime_error(std::format("Cannot prepare hook {} ({}).", name, MH_StatusToString(result)));
+        log_line(std::format("Hook {} queued.", name));
     };
-    hook(b.engine.pump, pump, b.original);
-    hook(b.engine.logic, node, b.execute);
-    hook(b.engine.can_revive, revive, b.can_revive);
-    hook(b.engine.overlay, overlay, b.overlay);
-    hook(b.engine.new_game, new_game, b.new_game);
-    hook(b.engine.resume, resume, b.resume);
-    hook(b.engine.chapter_button, chapter_button, b.chapter_button);
-    hook(b.engine.lookup, lookup, b.lookup);
-    hook(b.engine.end_button, end_button, b.end_button);
-    hook(b.engine.map_change, map_change, b.map_change);
-    hook(b.engine.inventory, inventory, b.inventory);
-    if (MH_ApplyQueued() != MH_OK) throw std::runtime_error("Cannot activate Maykr hooks.");
+    hook("pump", b.engine.pump, pump, b.original);
+    hook("logic", b.engine.logic, node, b.execute);
+    hook("canRevive", b.engine.can_revive, revive, b.can_revive);
+    hook("overlay", b.engine.overlay, overlay, b.overlay);
+    hook("newGame", b.engine.new_game, new_game, b.new_game);
+    hook("continue", b.engine.resume, resume, b.resume);
+    hook("chapterButton", b.engine.chapter_button, chapter_button, b.chapter_button);
+    hook("replay", b.engine.lookup, lookup, b.lookup);
+    hook("endButton", b.engine.end_button, end_button, b.end_button);
+    hook("mapChange", b.engine.map_change, map_change, b.map_change);
+    hook("inventory", b.engine.inventory, inventory, b.inventory);
+    const auto result = MH_ApplyQueued();
+    if (result != MH_OK) {
+        MH_DisableHook(MH_ALL_HOOKS);
+        throw std::runtime_error(std::format("Cannot activate Maykr hooks ({}).", MH_StatusToString(result)));
+    }
+    log_line("All Maykr hooks installed.");
 }
 }
 
-void start() try {
+void start() noexcept try {
+    const auto name = executable().filename();
+    if (!_wcsicmp(name.c_str(), L"idTechLauncher.exe")) {
+        log_line("Maykr started in idTechLauncher.exe. Forwarding WinMM only.");
+        return;
+    }
+    if (_wcsicmp(name.c_str(), L"DOOMTheDarkAges.exe")) return;
+    log_line("Maykr started in DOOMTheDarkAges.exe.");
+    const bool supported = supported_build();
     auto root = local_folder();
     auto request = root / "connection.json";
-    if (!fs::exists(request)) return;
+    if (!fs::exists(request)) {
+        log_line("No connection.json. No hooks installed.");
+        return;
+    }
+    log_line("Reading connection.json.");
     const auto cfg = connection(request, true);
+    log_line("Consumed connection.json.");
+    if (!supported) {
+        log_line("Unsupported build. No hooks installed.");
+        return;
+    }
+    log_line("Loading catalog.json and checking signatures.");
     auto pending = std::make_unique<Bridge>();
     pending->runtime.log = log_line;
+    log_line("Waiting for Steam account.");
     for (int attempt = 0; attempt < 1200 && !pending->account; ++attempt) {
         std::this_thread::sleep_for(100ms);
         pending->account = steam_account();
     }
     if (!pending->account) throw std::runtime_error("Steam account unavailable.");
+    log_line("Steam account ready. Preparing hooks.");
     bridge = pending.release();
     install(*bridge);
+    log_line("Connecting to Archipelago.");
     bridge->runtime.run(cfg, root / "campaigns" / std::to_string(bridge->account));
 } catch (const Json::exception&) {
     if (bridge) bridge->runtime.stopped = true;

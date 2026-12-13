@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <charconv>
 #include <cstring>
+#include <format>
 
 namespace maykr {
 namespace {
@@ -14,33 +15,49 @@ template<class R, class... Args> R call(Ptr address, Args... args) {
     return reinterpret_cast<R(*)(Args...)>(address)(args...);
 }
 
-Ptr relative(Ptr end) {
-    int displacement;
-    std::memcpy(&displacement, end - 4, 4);
-    return end + displacement;
+IMAGE_NT_HEADERS* pe_headers(Ptr image) {
+    return reinterpret_cast<IMAGE_NT_HEADERS*>(image + field<IMAGE_DOS_HEADER>(image).e_lfanew);
 }
 
 Ptr method(Ptr object, unsigned offset) { return field(field(object), offset); }
 
 class Text {
+    Ptr image = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
+    size_t image_size = pe_headers(image)->OptionalHeader.SizeOfImage;
     Ptr start = nullptr;
     size_t length = 0;
+    Ptr strings = nullptr;
+    size_t strings_size = 0;
 public:
+    bool valid = true;
+
     Text() {
-        auto image = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
-        auto headers = reinterpret_cast<IMAGE_NT_HEADERS*>(image + field<IMAGE_DOS_HEADER>(image).e_lfanew);
-        if (headers->FileHeader.TimeDateStamp != 0x6b0de659 || headers->OptionalHeader.SizeOfImage != 0xb8f3000)
-            throw std::runtime_error("Unsupported game build. Maykr requires Steam build 27066359.");
+        auto headers = pe_headers(image);
         auto section = IMAGE_FIRST_SECTION(headers);
         for (int i = 0; i < headers->FileHeader.NumberOfSections; ++i, ++section) {
-            if (std::memcmp(section->Name, ".text", 6)) continue;
-            start = image + section->VirtualAddress;
-            length = section->Misc.VirtualSize;
+            const size_t offset = section->VirtualAddress;
+            const size_t size = section->Misc.VirtualSize;
+            if (offset + size > image_size) throw std::runtime_error("Invalid game section. No hooks installed.");
+            if (!std::memcmp(section->Name, ".text", 6)) {
+                start = image + offset;
+                length = size;
+            } else if (!std::memcmp(section->Name, ".rdata", 7)) {
+                strings = image + offset;
+                strings_size = size;
+            }
         }
         if (!start) throw std::runtime_error("Missing game code section.");
     }
 
-    Ptr find(const char* name, std::string_view pattern, const char* decl = nullptr) const {
+    Ptr relative(Ptr end) const {
+        if (end > start + length) return nullptr;
+        int displacement;
+        std::memcpy(&displacement, end - 4, 4);
+        const auto offset = end - image + displacement;
+        return offset >= 0 && size_t(offset) < image_size ? image + offset : nullptr;
+    }
+
+    Ptr find(const char* name, std::string_view pattern, const char* decl = nullptr) {
         std::vector<int> bytes;
         while (!pattern.empty()) {
             auto token = pattern.substr(0, 2);
@@ -51,19 +68,34 @@ public:
         }
         Ptr match = nullptr;
         auto pos = start;
-        const auto limit = start + length - bytes.size() + 1;
+        const auto limit = length < bytes.size() ? start : start + length - bytes.size() + 1;
         while (pos < limit) {
             pos = static_cast<Ptr>(std::memchr(pos, bytes[0], limit - pos));
             if (!pos) break;
             size_t i = 1;
             while (i < bytes.size() && (bytes[i] < 0 || pos[i] == bytes[i])) ++i;
-            if (i == bytes.size() && (!decl || !std::strcmp(reinterpret_cast<const char*>(relative(pos + 7)), decl))) {
-                if (match) throw std::runtime_error(std::string("Ambiguous signature: ") + name);
+            if (i == bytes.size() && decl) {
+                const auto type = relative(pos + 7);
+                const auto size = std::strlen(decl) + 1;
+                if (!strings || !type || type < strings || size_t(type - strings) + size > strings_size ||
+                    std::memcmp(type, decl, size)) i = 0;
+            }
+            if (i == bytes.size()) {
+                if (match) {
+                    log_line(std::format("Signature {} ambiguous.", name));
+                    valid = false;
+                    return nullptr;
+                }
                 match = pos;
             }
             ++pos;
         }
-        if (!match) throw std::runtime_error(std::string("Unsupported game build. Missing signature: ") + name);
+        if (!match) {
+            log_line(std::format("Signature {} not found.", name));
+            valid = false;
+        } else {
+            log_line(std::format("Signature {} found at RVA 0x{:X}.", name, match - image));
+        }
         return match;
     }
 };
@@ -91,61 +123,94 @@ bool in_inventory(Ptr player, const std::string& name) {
 }
 }
 
+bool supported_build() {
+    const auto headers = pe_headers(reinterpret_cast<Ptr>(GetModuleHandleW(nullptr)));
+    const auto stamp = headers->FileHeader.TimeDateStamp;
+    const auto size = headers->OptionalHeader.SizeOfImage;
+    const bool supported = stamp == 0x6b0de659 && size == 0xb8f3000;
+    log_line(std::format("Game build {} (PE timestamp 0x{:X}, image size 0x{:X}).",
+                         supported ? "Steam 27066359" : "unknown", stamp, size));
+    return supported;
+}
+
 Game::Game(const Catalog& catalog) : catalog(catalog) {
     Text text;
-    commands = relative(text.find("register", "48 8B 0D ?? ?? ?? ?? 4C 8D 0D ?? ?? ?? ?? 33 FF 4C 8D 05 ?? ?? ?? ?? 89 7C 24 28 48 8D 15 ?? ?? ?? ?? 48 89 7C 24 20 48 8B 01 FF 50 18") + 7);
+    auto commands_match = text.find("register", "48 8B 0D ?? ?? ?? ?? 4C 8D 0D ?? ?? ?? ?? 33 FF 4C 8D 05 ?? ?? ?? ?? 89 7C 24 28 48 8D 15 ?? ?? ?? ?? 48 89 7C 24 20 48 8B 01 FF 50 18");
     dispatch = text.find("execute", "40 53 56 57 B8 40 20 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 20 00 00 48 8B 01 48 8B F9 48 8D 4C 24 20 49 8B F0 48 8B 58 78");
     pump = text.find("pump", "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 4C 8B C2 33 D2 48 8B F9 E8 ?? ?? ?? ?? 4C 8B C3 BA 01 00 00 00 48 8B CF 48 8B 5C 24 30 48 83 C4 20 5F E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC 40 53 57 41 54 41 55");
     auto path = text.find("mapPath", "48 83 EC 28 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 8B 10 FF 92 A8 00 00 00 48 8B D0 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ??");
-    world = relative(path + 11);
-    console_print = relative(path + 60);
     auto draw = text.find("drawText", "4C 8B 4D C8 41 0F 28 D0 49 8B 8E D8 00 00 00 41 0F 28 CA F3 44 0F 11 64 24 30 C6 44 24 28 01 48 89 74 24 20 E8 ?? ?? ?? ?? 48 8D 4D C8");
-    draw_string = relative(draw + 41);
-    overlay_return = text.find("overlay", "49 8B 8E D8 00 00 00 E8 ?? ?? ?? ?? 49 8B CE E8 ?? ?? ?? ?? 4C 8B AC 24 18 02 00 00 48 8B BC 24 50 02 00 00") + 12;
-    overlay = relative(overlay_return);
+    auto overlay_match = text.find("overlay", "49 8B 8E D8 00 00 00 E8 ?? ?? ?? ?? 49 8B CE E8 ?? ?? ?? ?? 4C 8B AC 24 18 02 00 00 48 8B BC 24 50 02 00 00");
     auto slot = text.find("save", "48 8B 0D ?? ?? ?? ?? 48 8D 54 24 20 E8 ?? ?? ?? ?? 8B 54 24 20 48 8B 8B 40 16 00 00 E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 75 ?? 48 8D 15 ?? ?? ?? ?? 48 8B CF");
-    user_system = relative(slot + 7);
-    local_user = relative(slot + 17);
-    active_slot = relative(slot + 33);
     auto menu = text.find("menu", "48 8B 0D ?? ?? ?? ?? 48 81 C1 40 13 00 00 E8 ?? ?? ?? ?? 48 89 86 80 02 00 00 48 8D 1D");
-    menu_system = relative(menu + 7);
-    details = relative(menu + 19);
-    launch_type = relative(text.find("launchType", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05", "idDeclMapLaunchOptions") + 33);
-    new_game_return = text.find("newGame", "48 8B 97 48 01 00 00 45 33 C9 44 8B C6 48 8B C8 48 8B 92 80 00 00 00 E8 ?? ?? ?? ?? 48 8B 44 24 20") + 28;
-    new_game = relative(new_game_return);
+    auto launch_type_match = text.find("launchType", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05", "idDeclMapLaunchOptions");
+    auto new_game_match = text.find("newGame", "48 8B 97 48 01 00 00 45 33 C9 44 8B C6 48 8B C8 48 8B 92 80 00 00 00 E8 ?? ?? ?? ?? 48 8B 44 24 20");
     auto continue_game = text.find("continue", "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 84 C0 75 06 48 83 C4 20 5B C3 E8 ?? ?? ?? ?? 8B 93 48 01 00 00 48 8B C8 E8");
-    can_continue = relative(continue_game + 22);
-    resume = relative(continue_game + 51);
     chapter_button = text.find("chapterButton", "4C 8B DC 55 56 49 8D AB 88 FB FF FF 48 81 EC 68 05 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 20 04 00 00");
     end_button = text.find("endButton", "40 53 55 56 57 41 55 41 57 48 81 EC 28 03 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 10 03 00 00 8B BC 24 80 03 00 00");
     map_change = text.find("mapChange", "40 55 56 57 48 8D AC 24 70 EA FF FF B8 90 16 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05");
-    replay_return = text.find("replay", "E8 ?? ?? ?? ?? 48 85 C0 75 28 4D 85 F6 0F 84 ?? ?? ?? ?? 4D 8B 86 D8 00 00 00 48 8B CB 48 8B 97 48 01 00 00 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 80 78 38 01") + 5;
-    replay_fallback = replay_return + 36;
-    lookup = relative(replay_return);
-    tutorials = relative(text.find("tutorials", "48 8B 05 ?? ?? ?? ?? 48 8B F9 83 78 08 00 75 16 48 8B 41 08 48 85 C0 74 0D 80 B8 40 01 00 00 00") + 7);
+    auto replay_match = text.find("replay", "E8 ?? ?? ?? ?? 48 85 C0 75 28 4D 85 F6 0F 84 ?? ?? ?? ?? 4D 8B 86 D8 00 00 00 48 8B CB 48 8B 97 48 01 00 00 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 80 78 38 01");
+    auto tutorials_match = text.find("tutorials", "48 8B 05 ?? ?? ?? ?? 48 8B F9 83 78 08 00 75 16 48 8B 41 08 48 85 C0 74 0D 80 B8 40 01 00 00 00");
     inventory = text.find("inventory", "40 53 57 41 55 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 80 00 00 00 48 8B 01 0F B6 FA 88 54 24 51");
-    inventory_type = relative(text.find("inventoryType", "E8 ?? ?? ?? ?? 48 85 DB 0F 84 ?? ?? ?? ?? 41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B") + 5);
-    difficulty = relative(text.find("difficulty", "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 4C 8B 15 ?? ?? ?? ?? 4C 8D 4C 24 38 44 8B 83 20 01 00 00") + 12);
+    auto inventory_type_match = text.find("inventoryType", "E8 ?? ?? ?? ?? 48 85 DB 0F 84 ?? ?? ?? ?? 41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B");
+    auto difficulty_match = text.find("difficulty", "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 4C 8B 15 ?? ?? ?? ?? 4C 8D 4C 24 38 44 8B 83 20 01 00 00");
     logic = text.find("logic", "40 57 B8 40 40 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 40 00 00 48 8B 05 ?? ?? ?? ?? 49 8B F8 83 78 08 00 0F 84 ?? ?? ?? ??");
-    node_enabled = relative(logic + 40);
-    pin_index = relative(text.find("pin", "49 8B 08 48 89 9C 24 50 40 00 00 E8 ?? ?? ?? ?? 0F B7 57 0C 41 B8 02 00 00 00 48 8B C8 48 8B D8 E8 ?? ?? ?? ?? 0F B7 C8 48 8D 14 89") + 37);
-    pin_value = relative(text.find("pinValue", "48 8B 0F 48 8D 53 0C E8 ?? ?? ?? ?? 83 78 08 00 74 ?? 48 8B 0D ?? ?? ?? ?? 4C 8B 00 48 8B 11 48 8D 4C 24 20 48 8B 5A 48") + 12);
-
+    auto pin_index_match = text.find("pin", "49 8B 08 48 89 9C 24 50 40 00 00 E8 ?? ?? ?? ?? 0F B7 57 0C 41 B8 02 00 00 00 48 8B C8 48 8B D8 E8 ?? ?? ?? ?? 0F B7 C8 48 8D 14 89");
+    auto pin_value_match = text.find("pinValue", "48 8B 0F 48 8D 53 0C E8 ?? ?? ?? ?? 83 78 08 00 74 ?? 48 8B 0D ?? ?? ?? ?? 4C 8B 00 48 8B 11 48 8D 4C 24 20 48 8B 5A 48");
     give = text.find("give", "40 53 55 56 41 54 48 81 EC 88 00 00 00 48 8B 01 49 8B F0 48 8B DA 4C 8B E1 FF 90 D0 0E 00 00");
-    perk_type = relative(text.find("perks", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 30 C4 04 00", "idDeclPerk") + 33);
-    find_decl = relative(text.find("findDecl", "41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B C0 49 8B D4") + 17);
+    auto perk_type_match = text.find("perks", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 30 C4 04 00", "idDeclPerk");
+    auto find_decl_match = text.find("findDecl", "41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B C0 49 8B D4");
     auto perk = text.find("addPerk", "48 8B 17 48 8B CB E8 ?? ?? ?? ?? 88 06 45 33 C9 48 8B 17 45 33 C0 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
-    owns_perk = relative(perk + 11);
-    add_perk = relative(perk + 40);
-    activate_perk = relative(text.find("activatePerk", "48 8B 17 45 33 C9 C6 44 24 30 01 41 B0 01 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??") + 32);
-    stat_id = relative(text.find("statId", "48 8D 15 ?? ?? ?? ?? 48 8D 4D E7 48 89 45 EF E8 ?? ?? ?? ?? 48 8B 45 E7 48 8D 55 D7 45 33 C9 48 89 45 D7 48 8B 45 EF") + 20);
-    balance = relative(text.find("balance", "48 8B 47 08 48 89 44 24 38 E8 ?? ?? ?? ?? 41 8B 4C 1E 14 2B C8 03 F1") + 14);
-    credit = relative(text.find("credit", "48 89 4C 24 58 48 8D 54 24 50 49 8B CF 48 89 44 24 50 E8 ?? ?? ?? ?? 49 8B 44 24 08 FF C5") + 23);
+    auto activate_perk_match = text.find("activatePerk", "48 8B 17 45 33 C9 C6 44 24 30 01 41 B0 01 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
+    auto stat_id_match = text.find("statId", "48 8D 15 ?? ?? ?? ?? 48 8D 4D E7 48 89 45 EF E8 ?? ?? ?? ?? 48 8B 45 E7 48 8D 55 D7 45 33 C9 48 89 45 D7 48 8B 45 EF");
+    auto balance_match = text.find("balance", "48 8B 47 08 48 89 44 24 38 E8 ?? ?? ?? ?? 41 8B 4C 1E 14 2B C8 03 F1");
+    auto credit_match = text.find("credit", "48 89 4C 24 58 48 8D 54 24 50 49 8B CF 48 89 44 24 50 E8 ?? ?? ?? ?? 49 8B 44 24 08 FF C5");
     quest_system = text.find("quests", "48 83 EC 28 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 75 05 48 83 C4 28 C3 48 05 10 1A 00 00 48 83 C4 28 C3");
     unlock = text.find("unlock", "48 89 5C 24 18 56 48 83 EC 20 48 8B D9 0F B6 F2 8B 49 10 83 F9 04 0F 84 ?? ?? ?? ?? 48 89 7C 24 38 33 FF 83 F9 01 7F ?? 8B 43 14");
-    life_item = relative(text.find("life", "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 83 78 08 00 7E ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? 33 C0") + 22);
+    auto life_item_match = text.find("life", "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 83 78 08 00 7E ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? 33 C0");
     add_life = text.find("addLife", "48 89 5C 24 10 48 89 6C 24 18 56 48 83 EC 20 48 8B 41 38 48 8B D9 41 0F B6 E8 8B F2 48 8B 08 48 8B 01 FF 90 C0 04 00 00");
     can_revive = text.find("canRevive", "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 20 48 8B 41 38 48 8B E9 45 0F B6 E0 4C 8B FA 4C 8B 30 49 8B CE 49 8B 06 FF 90 C0 04 00 00");
+    if (!text.valid) throw std::runtime_error("Signature check failed. No hooks installed.");
+
+    auto relative = [&](Ptr end) {
+        auto target = text.relative(end);
+        if (!target) throw std::runtime_error("Invalid relative address. No hooks installed.");
+        return target;
+    };
+    commands = relative(commands_match + 7);
+    world = relative(path + 11);
+    console_print = relative(path + 60);
+    draw_string = relative(draw + 41);
+    overlay_return = overlay_match + 12;
+    overlay = relative(overlay_return);
+    user_system = relative(slot + 7);
+    local_user = relative(slot + 17);
+    active_slot = relative(slot + 33);
+    menu_system = relative(menu + 7);
+    details = relative(menu + 19);
+    launch_type = relative(launch_type_match + 33);
+    new_game_return = new_game_match + 28;
+    new_game = relative(new_game_return);
+    can_continue = relative(continue_game + 22);
+    resume = relative(continue_game + 51);
+    replay_return = replay_match + 5;
+    replay_fallback = replay_return + 36;
+    lookup = relative(replay_return);
+    tutorials = relative(tutorials_match + 7);
+    inventory_type = relative(inventory_type_match + 5);
+    difficulty = relative(difficulty_match + 12);
+    node_enabled = relative(logic + 40);
+    pin_index = relative(pin_index_match + 37);
+    pin_value = relative(pin_value_match + 12);
+    perk_type = relative(perk_type_match + 33);
+    find_decl = relative(find_decl_match + 17);
+    owns_perk = relative(perk + 11);
+    add_perk = relative(perk + 40);
+    activate_perk = relative(activate_perk_match + 32);
+    stat_id = relative(stat_id_match + 20);
+    balance = relative(balance_match + 14);
+    credit = relative(credit_match + 23);
+    life_item = relative(life_item_match + 22);
 }
 
 bool Game::accepts(Ptr instance) const {
