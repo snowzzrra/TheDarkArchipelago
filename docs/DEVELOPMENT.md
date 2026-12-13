@@ -1,0 +1,132 @@
+# Developing DOOM: The Dark Ages Archipelago
+
+The project lives in two repositories:
+
+- **[ModernDoomAPWorld](https://github.com/snowzzrra/ModernDoomAPWorld)**, branch
+  `doom_the_dark_ages`: the APWorld and the **DOOM The Dark Ages Client** component.
+  Its `catalog.json` is the only list of items, locations and their IDs.
+- **This repository**: Maykr Core (`maykr/`) and the mod (`content/`).
+
+Clone both side by side:
+
+```
+ModernDoomAPWorld/        (branch doom_the_dark_ages)
+TheDarkArchipelago/
+```
+
+## Getting started
+
+You need Windows, the MSVC build tools with CMake and vcpkg, Python 3.12 or newer,
+a Steam copy of DOOM: The Dark Ages and the
+[Atlan tools](https://github.com/FlavorfulGecko5/EntityAtlan) (Resource Extractor,
+Mod Packager and Mod Loader).
+
+### Game files for content work
+
+The repository doesn't ship any game file. Extract your own copy once with the
+Atlan Resource Extractor, pointing `input_folder` to your game install and
+`output_folder` anywhere outside the repository. Extract again after every game update.
+
+## How the pieces fit
+
+1. The APWorld generates the room and sends the game its options through slot data.
+2. The client component writes the server, slot and password to
+   `%LOCALAPPDATA%\TheDarkArchipelago\connection.json` and starts the game through Steam.
+3. The mod replaces checks in the maps with console commands: `tda_check`, `tda_buy`,
+   `tda_mastery` and `tda_finish`.
+4. Maykr Core, loaded as `winmm.dll`, registers those commands, connects to the server
+   with apclientpp, sends checks and gives received items in the game.
+
+Each room keeps its state in
+`%LOCALAPPDATA%\TheDarkArchipelago\campaigns\<SteamID>\<seed>\<team>-<slot>\`.
+Checks made offline wait there and are sent on reconnect.
+
+### How a check works in the game
+
+A pickup in the map keeps its event but loses its reward. Its event runs
+`tda_check <entity>`. Maykr looks the entity up in `catalog.json`, finds the location ID
+and sends it. When the item comes back (from you or anyone), Maykr gives it in the game
+and saves the item index, so it never gives the same item twice.
+
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `maykr/src/` | Maykr Core: hooks, AP session, campaign state, catalog, config |
+| `maykr/bootstrap/` | The `winmm.dll` proxy that loads Maykr |
+| `maykr/tools/client.cpp` | `maykr-client`, the AP session without the game |
+| `maykr/third_party/` | apclientpp, wswrap, websocketpp and MinHook |
+| `content/files/` | Our own mod files, shipped as they are |
+| `content/recipes/` | Changes to game files, applied on top of your extraction |
+| `tools/build_content.py` | Builds and packages the mod |
+
+## Building
+
+### Maykr Core
+
+From a **x64 Native Tools** prompt:
+
+```
+cmake -S maykr -B build/maykr -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+  -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake
+cmake --build build/maykr
+```
+
+vcpkg installs asio, nlohmann-json, valijson, OpenSSL and zlib from `maykr/vcpkg.json`.
+The build copies the world's `catalog.json` next to `winmm.dll`. If your world clone
+isn't beside this one, pass `-DMAYKR_CATALOG=<path to catalog.json>`.
+
+### The mod
+
+```
+python tools/build_content.py --extract <your extraction> --packager <AtlanModPackager.exe>
+```
+
+It copies `content/files/`, applies every recipe from `content/recipes/` to the matching
+file of your extraction and packages the result in `build/content/`. If a recipe can't
+find its text, the game changed that file: fix the recipe before building again.
+
+### A recipe
+
+A recipe has the same path as the game file it changes, plus `.toml`, and lists text
+replacements:
+
+```toml
+replace = [
+    ['''text in the game file''', '''new text'''],
+]
+```
+
+Keep each replacement as small as it can be while still matching one place only.
+
+## Writing code
+
+- Few files per area. Split a file when it has two jobs, not when it gets long.
+- Comments only for what the code can't say: a decision that isn't obvious, a game
+  quirk, a real risk. One short line.
+- Player text is English.
+- Any new location or item goes in the world's `catalog.json` first, with a new ID.
+  IDs are never reused.
+
+## Testing without the game
+
+From the APWorld repository with its Python environment active (PowerShell):
+
+```powershell
+$env:AP_TEST_WORLDS = "doom_the_dark_ages"
+python -m pytest -q worlds/doom_the_dark_ages/test test/general/test_ids.py
+```
+
+From this repository after configuring Maykr:
+
+```
+cmake --build build/maykr --target maykr-tests
+ctest --test-dir build/maykr -C Release --output-on-failure
+```
+
+The tests use disposable profiles, an in-memory AP connection and a simulated game.
+Verify Shrine payments and native checkpoints in the game.
+
+`maykr-client` runs the same AP session as the game, with a fake engine. Point it to a
+local Archipelago server to try connecting, checks, received items, offline checks and
+DeathLink without starting DOOM.

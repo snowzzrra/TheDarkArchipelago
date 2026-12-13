@@ -1,0 +1,49 @@
+# Building a release
+
+A release is one ZIP with everything a player copies into the game, plus the APWorld.
+
+## 1. Check the sources
+
+- `ModernDoomAPWorld` on `doom_the_dark_ages` and this repository on `main`, both clean.
+- The world and this repository use the same release version.
+- Your game extraction matches the current Steam build. Extract again if the game updated.
+
+## 2. Build the APWorld
+
+From `ModernDoomAPWorld`, run Archipelago's **Build APWorlds** and take
+`doom_the_dark_ages.apworld` from `build/apworlds/`.
+
+## 3. Build Maykr Core
+
+Build Release as in [Developing](DEVELOPMENT.md#maykr-core). Use the same world commit
+as the APWorld.
+
+## 4. Build the release ZIP
+
+From this repository, point `--maykr-build` at the folder with `winmm.dll` and `catalog.json`.
+
+```
+python tools/build_release.py --version 0.1.0 ^
+  --extract "<your extraction>" --packager "<path to AtlanModPackager.exe>" ^
+  --maykr-build build/maykr/Release ^
+  --apworld ../ModernDoomAPWorld/build/apworlds/doom_the_dark_ages.apworld
+```
+
+The script checks that both copies of `catalog.json` match byte for byte, builds the
+mod and writes the package to `build/release/`.
+
+```
+DOOM-The-Dark-Ages-Archipelago-<version>.zip
+  mods/TheDarkArchipelago/
+  winmm.dll
+  catalog.json
+  doom_the_dark_ages.apworld
+```
+
+## 5. Check the package before publishing
+
+1. Install it on a clean game copy as a player would, following [INSTALL](INSTALL.md).
+2. Generate a room with the APWorld from the package and connect through the client.
+3. Make a check, receive an item, close the game, open it again and confirm nothing
+   was lost or given twice.
+4. On Linux, repeat the connection with the Proton launch option.
