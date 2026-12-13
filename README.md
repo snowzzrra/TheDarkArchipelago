@@ -1,0 +1,103 @@
+# DOOM: The Dark Ages Archipelago
+
+> [!TIP]
+> This is still an early version. Found a bug? [Open a GitHub issue](https://github.com/snowzzrra/TheDarkArchipelago/issues/new/choose).
+
+[What gets randomized](#1-what-gets-randomized) · [Player options](#2-player-options) · [Installation](#3-installation) · [How it works](#4-how-it-works) · [Version scope](#5-version-scope) · [Credits](#6-credits) · [License](#7-license)
+
+## 1. What gets randomized
+
+Play DOOM: The Dark Ages in an [Archipelago](https://archipelago.gg/) multiworld.
+Gold, rubies, wraithstones, life sigils, secrets, Sentinel Shrine purchases and
+mastery challenges give items to players across the room; their discoveries can
+send weapons, shield abilities, upgrades and currency back to you. You can also
+generate a solo room.
+
+You start with a random weapon class, a random melee weapon and the shield. Play the
+chapters in their original order, in a random order, or unlock them with Access items.
+
+## Start playing
+
+You need a Steam copy of DOOM: The Dark Ages, the
+[Atlan Mod Loader](https://github.com/FlavorfulGecko5/EntityAtlan) and the matching
+DOOM: The Dark Ages Archipelago release.
+
+1. Install `doom_the_dark_ages.apworld` in Archipelago and generate your room.
+2. Install the Atlan Mod Loader, then copy the release's mod, `winmm.dll` and `catalog.json` into the game.
+3. Open **DOOM The Dark Ages Client** from the Archipelago Launcher, enter the server,
+   your player name and password, and press **Play**. The game starts through Steam.
+
+Follow [Install and connect](docs/INSTALL.md) for the complete Windows or Linux/Proton
+instructions. Chat and hints use Archipelago's Text Client.
+
+## Choose your game
+
+Set chapter order, starting chapters and DeathLink in your player YAML before
+generating the room. The [Options Creator](https://archipelago.gg/games) shows every
+option with its description.
+
+See [Gameplay and options](docs/GAMEPLAY.md) for chapter access, the shop, the shield,
+currencies and DeathLink.
+
+## 2. Player options
+
+| Option | Default | Summary | Values |
+|---|---|---|---|
+| Chapter Order | Random Order | Choose how you unlock chapters. | Linear; Chapter Access; Random Order |
+| Chapter Count | All | Choose how many chapters you play. The last one is your goal. | 2–all |
+| Starting Chapters | 1 | Choose how many chapters are open at the start with Chapter Access. | 1–3 |
+| Goal Chapter as Item | Off | Unlock your goal chapter by finding its Access item. | Off; On |
+| DeathLink | Off | When you die, everyone dies. And the opposite is also true. | Off; On |
+| DeathLink Mode | Soft | Soft lets a life sigil save you from a DeathLink. Hardcore does not. | Soft; Hardcore |
+| Start Inventory from Pool | none | Start with these items and don't place them in the world. | per-item values |
+
+## 3. Installation
+
+See the [Windows and Linux/Proton installation guide](docs/INSTALL.md).
+
+## 4. How it works
+
+For development, read [Content and builds](docs/DEVELOPMENT.md) and
+[Build a release](docs/RELEASING.md).
+
+The mod is the same for every room. Maykr Core, loaded by the game, connects to
+the Archipelago server, sends your checks and gives you the items you receive.
+Each room keeps its own progress, so a new room never touches your other campaigns.
+
+## 5. Version scope
+
+### 0.1.x — First chapters — Current
+
+- Village of Khalim, Hebeth and Barrier Core with every base system: shop purchases
+  as checks, currencies as items, split shield abilities, random starting loadout,
+  the three chapter orders, mastery challenges and DeathLink.
+- Patches add the remaining chapters, up to Reckoning.
+
+### 0.2.x — Revelations
+
+- The DLC campaign and the Chain Spear in the base campaign.
+
+### 0.3.x — Killsanity and Enemizer
+
+### 0.4.x — Final content
+
+- Universal Tracker support, additional victory requirements, progressive weapons,
+  traps and DeathLink on every difficulty.
+- After this release, only stability fixes until 1.0.
+
+## 6. Credits
+
+- The Archipelago project and contributors for the multiworld framework, protocol
+  and server.
+- black-sliver for [apclientpp](https://github.com/black-sliver/apclientpp) and
+  [wswrap](https://github.com/black-sliver/wswrap).
+- FlavorfulGecko5 and the EntityAtlan contributors for the
+  [Atlan modding tools](https://github.com/FlavorfulGecko5/EntityAtlan).
+- Tsuda Kageyu for [MinHook](https://github.com/TsudaKageyu/minhook).
+- The DOOM Modding community for the wiki material and general knowledge.
+- Meta (from the AP After Dark Discord server) for the Archipelago Logo 3D model.
+- Everyone who played and tested DOOM Eternal Archipelago. This one exists because of you.
+
+## 7. License
+
+This project is distributed under the [MIT License](docs/LICENSE).
