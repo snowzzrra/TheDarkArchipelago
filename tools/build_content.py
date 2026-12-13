@@ -1,0 +1,280 @@
+import argparse
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
+from pathlib import Path
+from textwrap import indent
+from zipfile import BadZipFile, ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+CONTENT = ROOT / "content"
+OUTPUT = ROOT / "build" / "content"
+MOD = "TheDarkArchipelago"
+
+
+def replace(text, old, new, count=1):
+    found = text.count(old)
+    if not old or found != count:
+        raise ValueError(f"expected {count} match(es) for {old[:120]!r}, found {found}")
+    return text.replace(old, new)
+
+
+def field(text, name, depth=None):
+    tabs = r"\t*" if depth is None else "\t" * depth
+    pattern = rf"^({tabs}){re.escape(name)} = \{{\n.*?^\1\}}\n"
+    matches = list(re.finditer(pattern, text, re.MULTILINE | re.DOTALL))
+    if len(matches) != 1:
+        raise ValueError(f"expected one {name} block, found {len(matches)}")
+    return matches[0][0]
+
+
+def edit(text, changes):
+    for args in changes.pop("replace", []):
+        text = replace(text, *args)
+    for name in changes.pop("drop", []):
+        text = replace(text, field(text, name), "")
+    if changes:
+        raise ValueError(f"unknown instructions: {', '.join(changes)}")
+    return text
+
+
+def edit_map(text, groups):
+    pickup = (CONTENT / "recipes/mapentities/pickup.render").read_text("utf-8")
+    pickup = indent(pickup, "\t" * 4)
+    targets = {}
+    for group in groups:
+        for name in group.pop("entities"):
+            if name in targets:
+                raise ValueError(f"duplicate entity: {name}")
+            targets[name] = group
+
+    seen = set()
+
+    def apply(match):
+        name = match[1]
+        if name not in targets:
+            return match[0]
+        try:
+            if name in seen:
+                raise ValueError("ambiguous entity")
+            seen.add(name)
+            changes = targets[name].copy()
+            model = changes.pop("pickup_model", None)
+            entity = edit(match[0], changes)
+            if model:
+                entity = replace(entity, f'\t\t\t\tmodel = "{model}";\n', pickup)
+            return entity
+        except ValueError as error:
+            raise ValueError(f"{name}: {error}") from error
+
+    text = re.sub(r"(?ms)^\tentityDef (\S+) \{.*?^\t\}$", apply, text)
+    if missing := targets.keys() - seen:
+        raise ValueError(f"missing entities: {', '.join(sorted(missing))}")
+    return text
+
+
+def shield_impacts(text, guards):
+    original = field(text, "materialInteractionBehaviorMap", depth=3)
+    entries = re.findall(r"(?ms)^\t{4}item\[\d+\] = \{\n(.*?)^\t{4}\}\n", original)
+    if not entries or f"num = {len(entries)};" not in original:
+        raise ValueError("unexpected shield interaction table")
+    for index, material, form, perk, damage in sorted(guards, reverse=True):
+        target = f'physicalType = "{material}";\nformType = "{form}";\n'
+        if index >= len(entries) or not entries[index].startswith(indent(target, "\t" * 5)):
+            raise ValueError(f"unexpected shield interaction at {index}")
+        guard = target + f'mustNotHavePerk = "{perk}";\nperkOnlyNeedsToBeOwned = true;\nbehaviorType = "STB_DEFAULT";\n'
+        for key in ("damage", "passthroughDamage", "bounceDamage", "superBounceDamage", "rejectedDamage"):
+            guard += f'{key}Decl = "{damage}";\n'
+        entries.insert(index, indent(guard, "\t" * 5))
+    items = "".join(f"\t\t\t\titem[{i}] = {{\n{entry}\t\t\t\t}}\n" for i, entry in enumerate(entries))
+    updated = f"\t\t\tmaterialInteractionBehaviorMap = {{\n\t\t\t\tnum = {len(entries)};\n{items}\t\t\t}}\n"
+    return replace(text, original, updated)
+
+
+def reward(name, events):
+    if name not in events:
+        raise ValueError(f"unknown receipt: {name}")
+    return f"""completeEvent = {{
+	logicEventProperties = {{
+		event = {{
+			decl = "idDeclLogicLibrary:archipelago/receipts";
+			id = {events[name]};
+			string = "logicLibrary:archipelago/receipts:{name}";
+		}}
+	}}
+}}
+"""
+
+
+def edit_quest(text, quest, events):
+    ident = quest.pop("id")
+    if text.count(f'questId = "{ident}";') != 1:
+        raise ValueError(f"missing quest: {ident}")
+    steps = field(text, "questSteps")
+    entries = re.findall(r"(?ms)^\t{3}item\[\d+\] = \{\n.*?^\t{3}\}\n", steps)
+    for step, event in quest.pop("purchases", {}).items():
+        matches = [entry for entry in entries if f'identifier = "{step}";' in entry]
+        if len(matches) != 1:
+            raise ValueError(f"expected one purchase step {step}, found {len(matches)}")
+        perks = field(matches[0], "perks")
+        updated = matches[0].replace(perks, indent(reward(event, events), "\t" * 6))
+        text = replace(text, matches[0], updated)
+    if "mastery" in quest:
+        anchor = "\t\treward = {\n"
+        text = replace(text, anchor, anchor + indent(reward(quest.pop("mastery"), events), "\t" * 3))
+    return edit(text, quest)
+
+
+def node(node_id, y, model, value):
+    command = model == "ExecuteConsoleCommand"
+    pin = {"EntityOnActivated": 1, "EntityOnPickUp": 2, "ExecuteConsoleCommand": 2}[model]
+    return f"""id = {node_id};
+model "idLogicNodeModel{model}" {{
+}}
+pos = {{
+	x = {980 if command else 0};
+	y = {y};
+}}
+pins = {{
+	num = 1;
+	item[0] = {{
+		id = {pin};
+		variableModel "idLogicVariableModel{'String' if command else 'Entity'}" {{
+			value = "{value}";
+		}}
+	}}
+}}
+"""
+
+
+def link(link_id, origin, out_pin, target, in_pin):
+    return f"""id = {link_id};
+fromNodeId = {origin};
+fromPinId = {out_pin};
+toNodeId = {target};
+toPinId = {in_pin};
+"""
+
+
+def graph_array(key, entries):
+    items = "".join(f"\t\t\titem[{i}] = {{\n{entry}\t\t\t}}\n" for i, entry in enumerate(entries))
+    return f"\t\t{key} = {{\n\t\t\tnum = {len(entries)};\n{items}\t\t}}\n"
+
+
+def edit_graph(text, graph):
+    for link_id, origin, out_pin, old, pin, new, new_pin in graph.pop("redirect", []):
+        match = re.search(rf"(?m)^(\t+)id = {link_id};$", text)
+        if not match:
+            raise ValueError(f"missing link {link_id}")
+        before = link(link_id, origin, out_pin, old, pin)
+        after = link(link_id, origin, out_pin, new, new_pin)
+        text = replace(text, indent(before, match[1]), indent(after, match[1]))
+
+    # links use node IDs, but Atlan expects consecutive item indices
+    for key, render in (("nodes", node), ("links", link)):
+        original = field(text, key, depth=2)
+        entries = re.findall(r"(?ms)^\t{3}item\[\d+\] = \{\n(.*?)^\t{3}\}\n", original)
+        if not entries or original != graph_array(key, entries):
+            raise ValueError(f"unexpected {key} array")
+        if key == "nodes":
+            entries = [entry for entry in entries if 'model "idLogicNodeModelComment"' not in entry]
+        else:
+            for link_id in graph.pop("remove_links", []):
+                matches = [entry for entry in entries if entry.startswith(f"\t\t\t\tid = {link_id};\n")]
+                if len(matches) != 1:
+                    raise ValueError(f"expected one link {link_id}, found {len(matches)}")
+                entries.remove(matches[0])
+        entries.extend(indent(render(*row), "\t" * 4) for row in graph.pop(key, []))
+        text = replace(text, original, graph_array(key, entries))
+    return edit(text, graph)
+
+
+def assemble(extract, mod):
+    shutil.copytree(CONTENT / "files", mod)
+    library = (mod / "logicLibrary/archipelago/receipts.decl").read_text("utf-8")
+    events = {name: key for key, name in re.findall(r'id = (\d+);\s+name = "([^"]+)";', library)}
+    recipes = CONTENT / "recipes"
+    for path in sorted(recipes.rglob("*.toml")):
+        target = path.relative_to(recipes).with_suffix("")
+        try:
+            recipe = tomllib.loads(path.read_text("utf-8"))
+            source = extract / recipe.pop("source", target)
+            if not source.is_file():
+                raise ValueError(f"missing extracted resource: {source}")
+            text = source.read_text("utf-8")
+            if "group" in recipe:
+                text = edit_map(text, recipe.pop("group"))
+            if "quest" in recipe:
+                text = edit_quest(text, recipe.pop("quest"), events)
+            if "graph" in recipe:
+                text = edit_graph(text, recipe.pop("graph"))
+            if "shield_impacts" in recipe:
+                text = shield_impacts(text, recipe.pop("shield_impacts"))
+            if target.suffix == ".decl":
+                text = re.sub(r"(?m)^\t*comments? = .*?;\n", "", text)
+            text = edit(text, recipe)
+            dest = mod / target
+            if dest.exists():
+                raise ValueError("file supplied both as a recipe and as a complete asset")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(text, encoding="utf-8", newline="\n")
+        except (KeyError, TypeError, ValueError, OSError) as error:
+            raise ValueError(f"{path.relative_to(recipes)}: {error}") from error
+
+
+def build(extract, packager, output, gamedir=None):
+    if not packager.is_file():
+        raise ValueError(f"Atlan Mod Packager not found: {packager}")
+    if not packager.with_name("oo2core_9_win64.dll").is_file():
+        raise ValueError("Place oo2core_9_win64.dll beside Atlan Mod Packager for offline builds.")
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as temp:
+        mod = Path(temp) / MOD
+        assemble(extract, mod)
+        archive = mod.with_suffix(".zip")
+        command = [packager, "--input", mod, "--output", archive]
+        if gamedir:
+            command.extend(["--gamedir", gamedir.resolve()])
+        subprocess.run(command, cwd=temp, check=True)
+        if not archive.is_file():
+            raise ValueError("Atlan created no ZIP. Check --gamedir and packager_log.txt.")
+        with ZipFile(archive) as package:
+            bad = package.testzip()
+            if bad or "darkagesmod.txt" not in package.namelist():
+                raise ValueError(f"invalid package entry: {bad or 'darkagesmod.txt'}")
+            manifest = package.read("darkagesmod.txt").decode("utf-8")
+            # Atlan can skip an image and still exit successfully.
+            for name in re.findall(r'"(image/[^"]+)"', manifest):
+                if name not in package.namelist() or not package.read(name).startswith(b"ATIM"):
+                    raise ValueError(f"Atlan failed to encode {name}. Check packager_log.txt.")
+        dest = output / MOD
+        if dest.exists():
+            for path in dest.rglob("*"):
+                if path.is_file() and not (mod / path.relative_to(dest)).is_file():
+                    raise ValueError(f"unexpected file in build folder: {path}")
+        shutil.copytree(mod, dest, dirs_exist_ok=True)
+        archive.replace(output / archive.name)
+        print(f"Built {output / archive.name}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Build and package The Dark Archipelago with Atlan.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("--extract", type=Path, required=True, help="Atlan Resource Extractor output for your game install")
+    parser.add_argument("--packager", type=Path, required=True,
+                        help="Atlan Mod Packager executable")
+    parser.add_argument("--gamedir", type=Path, help="Game directory if the Packager is installed elsewhere")
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="Destination for the mod folder and ZIP")
+    args = parser.parse_args()
+    try:
+        build(args.extract.resolve(), args.packager.resolve(), args.output.resolve(), args.gamedir)
+    except (ValueError, OSError, BadZipFile, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"Build failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
