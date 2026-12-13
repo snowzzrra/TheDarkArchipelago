@@ -1,0 +1,146 @@
+#include "maykr.h"
+
+#include <algorithm>
+#include <fstream>
+
+namespace maykr {
+namespace {
+std::string path_key(std::string path) {
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (path.ends_with(".map")) path.resize(path.size() - 4);
+    if (path.starts_with("maps/")) path.erase(0, 5);
+    return path;
+}
+
+Item decode(const Json& entry) {
+    Item item{entry.at("name"), entry.at("action")};
+    item.needs = entry.value("requires", std::vector<std::string>{});
+    item.chapter = entry.value("chapter", 0);
+    item.starter = entry.value("starter", false);
+    const auto key = entry.value("key", "");
+    const auto field = entry.value("field", "");
+    auto add = [&](Action::Kind kind, std::string name) {
+        if (name.empty()) throw std::runtime_error("Missing engine key for " + item.name);
+        item.actions.push_back({kind, std::move(name)});
+    };
+    if (item.family == "weapon" || item.family == "melee") {
+        add(Action::give, key);
+        if (entry.contains("ammo")) add(Action::give, entry.at("ammo"));
+        if (entry.contains("base_perk")) add(Action::activate, entry.at("base_perk"));
+    } else if (item.family == "shield") {
+        add(Action::give, key);
+        for (const auto& perk : entry.at("perks")) add(Action::activate, perk);
+    } else if (item.family == "shield_ability") {
+        if (field == "blockValidAngle") add(Action::block, key);
+        else if (field == "shieldLockonChargeParameters") add(Action::activate, "perk/archipelago/charge");
+        else if (field == "shieldCollisionParms") add(Action::activate, "perk/archipelago/throw");
+        else if (field == "sawParms") add(Action::activate, "perk/archipelago/saw");
+        else if (field.empty() && key.starts_with("perk/")) add(Action::activate, key);
+        else throw std::runtime_error("Unsupported shield ability.");
+    } else if (item.family == "essence") add(Action::activate, key);
+    else if (item.family == "rune") add(Action::perk, key);
+    else if (item.family == "secret_key") add(Action::give, key);
+    else if (item.family == "life_sigil") add(Action::sigil, key);
+    else if (item.family == "ammo") add(Action::ammo, key);
+    else if (item.family == "upgrade") {
+        for (const auto& perk : entry.at("perks")) add(item.actions.empty() ? Action::activate : Action::perk, perk);
+        if (item.actions.empty()) throw std::runtime_error("Empty upgrade.");
+    } else if (item.family != "chapter_access" && item.family != "currency")
+        throw std::runtime_error("Unsupported item action for " + item.name);
+    return item;
+}
+}
+
+Catalog::Catalog(const fs::path& file) {
+    auto root = Json::parse(std::ifstream(file));
+    const auto& campaigns = root.at("campaigns");
+    auto campaign = std::ranges::find_if(campaigns, [](const Json& c) { return c.at("key") == "campaign/main"; });
+    if (campaign == campaigns.end()) throw std::runtime_error("Campaign missing from catalog.");
+    auto item = [&](const Json& data) -> Item& {
+        auto [pos, ok] = items.emplace(data.at("id").get<Id>(), decode(data));
+        if (!ok) throw std::runtime_error("Duplicate catalog item.");
+        return pos->second;
+    };
+    auto check = [&](int chapter, const std::string& command, const Json& data) {
+        if (!checks.emplace(std::make_pair(chapter, command), data.at("id").get<Id>()).second)
+            throw std::runtime_error("Ambiguous location command.");
+    };
+    for (const auto& entry : campaign->at("items")) item(entry);
+    for (const auto& currency : campaign->at("currencies"))
+        for (const auto& pack : currency.at("packs"))
+            item(pack).actions.push_back({Action::currency, currency.at("stat"), pack.at("amount")});
+
+    for (const auto& chapter : campaign->at("chapters")) {
+        int n = chapter.at("number");
+        if (n > campaign->at("published_through").get<int>()) continue;
+        const auto& access = chapter.at("access");
+        item(access).chapter = n;
+        chapters.emplace(n, Chapter{n, path_key(chapter.at("map")), access.at("id"),
+                                    chapter.value("slayer", false), chapter.contains("shrines") && !chapter.at("shrines").empty(),
+                                    chapter.at("completion").at("quest"), chapter.at("checkpoint")});
+        auto& source = chapters.at(n);
+        for (const auto& loc : chapter.at("locations")) {
+            if (loc.at("category") == "Mission Challenge") {
+                source.missions.push_back({loc.at("id"), loc.at("quest"), loc.value("collect", Counts{})});
+                continue;
+            }
+            if (loc.contains("physical")) source.physical.emplace(loc.at("id").get<Id>(), loc.at("physical").get<Counts>());
+            check(n, "tda_check " + loc.at("entity").get<std::string>(), loc);
+        }
+    }
+    for (const auto& tree : campaign->at("shop")) {
+        Item* upgrade = nullptr;
+        for (const auto& level : tree.at("levels")) {
+            const auto quest = level.value("quest", tree.value("quest", ""));
+            if (quest.empty()) throw std::runtime_error("Missing Shrine quest.");
+            check(0, "tda_buy " + quest + " " + level.at("step").get<std::string>(), level);
+            upgrade = &item(level.at("upgrade"));
+            upgrade->needs.push_back(tree.at("base"));
+        }
+        if (tree.contains("mastery") && upgrade) {
+            const auto& mastery = tree.at("mastery");
+            const auto name = mastery.at("quest").get<std::string>();
+            check(0, "tda_mastery " + name, mastery);
+            upgrade->actions.push_back({Action::unlock, name});
+        }
+    }
+}
+
+int Catalog::chapter(std::string map) const {
+    map = path_key(std::move(map));
+    for (const auto& [n, ch] : chapters) if (ch.map == map) return n;
+    return 0;
+}
+
+std::set<Id> Catalog::locations(const Json& slot) const {
+    if (slot.at("world_version") != "0.1.0" || slot.at("campaign") != "campaign/main")
+        throw std::runtime_error("This Maykr build requires world 0.1.0 and the main campaign.");
+    const auto route = slot.at("chapters").get<std::vector<int>>();
+    const auto starts = slot.at("starting_chapters").get<std::set<int>>();
+    const auto order = slot.at("chapter_order").get<std::string>();
+    const auto mode = slot.at("death_link_mode").get<std::string>();
+    const auto loadout = slot.at("loadout").get<std::vector<Id>>();
+    std::set<int> active(route.begin(), route.end());
+    if (route.size() < 2 || chapters.empty() || route.back() != chapters.rbegin()->first ||
+        active.size() != route.size() || starts.empty() || starts.size() > 3 ||
+        starts.size() != slot.at("starting_chapters").size() ||
+        !std::ranges::includes(active, starts) || starts.contains(route.back()) ||
+        (order != "linear" && order != "chapter_access" && order != "random_order") ||
+        (order != "random_order" && !std::ranges::is_sorted(route)) ||
+        (order != "chapter_access" && (starts != std::set{route.front()} || slot.at("goal_chapter_as_item") != false)) ||
+        (mode != "soft" && mode != "hardcore") || !slot.at("death_link").is_boolean() ||
+        !slot.at("goal_chapter_as_item").is_boolean() || loadout.size() != 3 ||
+        !items.at(loadout[0]).starter || items.at(loadout[0]).family != "weapon" || items.at(loadout[1]).family != "melee" ||
+        items.at(loadout[2]).family != "shield")
+        throw std::runtime_error("Unsupported slot data.");
+    for (int n : route) if (!chapters.contains(n)) throw std::runtime_error("Unknown chapter.");
+    if (!std::ranges::any_of(route, [&](int n) { return chapters.at(n).shrine; }))
+        throw std::runtime_error("Campaign route has no Sentinel Shrine.");
+    std::set<Id> result;
+    for (int n : route)
+        for (const auto& mission : chapters.at(n).missions) result.insert(mission.location);
+    for (const auto& [source, id] : checks)
+        if (!source.first || active.contains(source.first)) result.insert(id);
+    return result;
+}
+}

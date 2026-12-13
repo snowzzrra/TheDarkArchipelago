@@ -1,0 +1,430 @@
+#include "engine.h"
+
+#include <windows.h>
+#include <charconv>
+#include <cstring>
+
+namespace maykr {
+namespace {
+template<class T = Ptr> T& field(Ptr object, size_t offset = 0) {
+    return *reinterpret_cast<T*>(object + offset);
+}
+
+template<class R, class... Args> R call(Ptr address, Args... args) {
+    return reinterpret_cast<R(*)(Args...)>(address)(args...);
+}
+
+Ptr relative(Ptr end) {
+    int displacement;
+    std::memcpy(&displacement, end - 4, 4);
+    return end + displacement;
+}
+
+Ptr method(Ptr object, unsigned offset) { return field(field(object), offset); }
+
+class Text {
+    Ptr start = nullptr;
+    size_t length = 0;
+public:
+    Text() {
+        auto image = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
+        auto headers = reinterpret_cast<IMAGE_NT_HEADERS*>(image + field<IMAGE_DOS_HEADER>(image).e_lfanew);
+        if (headers->FileHeader.TimeDateStamp != 0x6b0de659 || headers->OptionalHeader.SizeOfImage != 0xb8f3000)
+            throw std::runtime_error("Unsupported game build. Maykr requires Steam build 27066359.");
+        auto section = IMAGE_FIRST_SECTION(headers);
+        for (int i = 0; i < headers->FileHeader.NumberOfSections; ++i, ++section) {
+            if (std::memcmp(section->Name, ".text", 6)) continue;
+            start = image + section->VirtualAddress;
+            length = section->Misc.VirtualSize;
+        }
+        if (!start) throw std::runtime_error("Missing game code section.");
+    }
+
+    Ptr find(const char* name, std::string_view pattern, const char* decl = nullptr) const {
+        std::vector<int> bytes;
+        while (!pattern.empty()) {
+            auto token = pattern.substr(0, 2);
+            int value = -1;
+            if (token != "??") std::from_chars(token.data(), token.data() + 2, value, 16);
+            bytes.push_back(value);
+            pattern.remove_prefix(pattern.size() > 2 ? 3 : 2);
+        }
+        Ptr match = nullptr;
+        auto pos = start;
+        const auto limit = start + length - bytes.size() + 1;
+        while (pos < limit) {
+            pos = static_cast<Ptr>(std::memchr(pos, bytes[0], limit - pos));
+            if (!pos) break;
+            size_t i = 1;
+            while (i < bytes.size() && (bytes[i] < 0 || pos[i] == bytes[i])) ++i;
+            if (i == bytes.size() && (!decl || !std::strcmp(reinterpret_cast<const char*>(relative(pos + 7)), decl))) {
+                if (match) throw std::runtime_error(std::string("Ambiguous signature: ") + name);
+                match = pos;
+            }
+            ++pos;
+        }
+        if (!match) throw std::runtime_error(std::string("Unsupported game build. Missing signature: ") + name);
+        return match;
+    }
+};
+
+std::string string_at(Ptr str) {
+    const int n = field<int>(str, 8);
+    return n > 0 && n < 512 && field(str) ? std::string(field<const char*>(str), n) : std::string{};
+}
+
+struct Stat { uint64_t hash; Ptr name; };
+
+bool in_inventory(Ptr player, const std::string& name) {
+    auto inventory = call<Ptr>(method(player, 0x1158), player);
+    if (!inventory) return false;
+    const auto entries = field(inventory);
+    const int count = field<int>(inventory, 8);
+    if (!entries || count < 0 || count > 4096) return false;
+    for (int i = 0; i < count; ++i) {
+        auto item = field(entries, i * 32 + 8);
+        if (!item || !field(item, 0x48)) continue;
+        const char* key = field<const char*>(field(item, 0x48), 8);
+        if (key && name == key && field<int>(item, 0x50) > 0) return true;
+    }
+    return false;
+}
+}
+
+Game::Game(const Catalog& catalog) : catalog(catalog) {
+    Text text;
+    commands = relative(text.find("register", "48 8B 0D ?? ?? ?? ?? 4C 8D 0D ?? ?? ?? ?? 33 FF 4C 8D 05 ?? ?? ?? ?? 89 7C 24 28 48 8D 15 ?? ?? ?? ?? 48 89 7C 24 20 48 8B 01 FF 50 18") + 7);
+    dispatch = text.find("execute", "40 53 56 57 B8 40 20 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 20 00 00 48 8B 01 48 8B F9 48 8D 4C 24 20 49 8B F0 48 8B 58 78");
+    pump = text.find("pump", "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 4C 8B C2 33 D2 48 8B F9 E8 ?? ?? ?? ?? 4C 8B C3 BA 01 00 00 00 48 8B CF 48 8B 5C 24 30 48 83 C4 20 5F E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC 40 53 57 41 54 41 55");
+    auto path = text.find("mapPath", "48 83 EC 28 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 8B 10 FF 92 A8 00 00 00 48 8B D0 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ??");
+    world = relative(path + 11);
+    console_print = relative(path + 60);
+    auto draw = text.find("drawText", "4C 8B 4D C8 41 0F 28 D0 49 8B 8E D8 00 00 00 41 0F 28 CA F3 44 0F 11 64 24 30 C6 44 24 28 01 48 89 74 24 20 E8 ?? ?? ?? ?? 48 8D 4D C8");
+    draw_string = relative(draw + 41);
+    overlay_return = text.find("overlay", "49 8B 8E D8 00 00 00 E8 ?? ?? ?? ?? 49 8B CE E8 ?? ?? ?? ?? 4C 8B AC 24 18 02 00 00 48 8B BC 24 50 02 00 00") + 12;
+    overlay = relative(overlay_return);
+    auto slot = text.find("save", "48 8B 0D ?? ?? ?? ?? 48 8D 54 24 20 E8 ?? ?? ?? ?? 8B 54 24 20 48 8B 8B 40 16 00 00 E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 75 ?? 48 8D 15 ?? ?? ?? ?? 48 8B CF");
+    user_system = relative(slot + 7);
+    local_user = relative(slot + 17);
+    active_slot = relative(slot + 33);
+    auto menu = text.find("menu", "48 8B 0D ?? ?? ?? ?? 48 81 C1 40 13 00 00 E8 ?? ?? ?? ?? 48 89 86 80 02 00 00 48 8D 1D");
+    menu_system = relative(menu + 7);
+    details = relative(menu + 19);
+    launch_type = relative(text.find("launchType", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05", "idDeclMapLaunchOptions") + 33);
+    new_game_return = text.find("newGame", "48 8B 97 48 01 00 00 45 33 C9 44 8B C6 48 8B C8 48 8B 92 80 00 00 00 E8 ?? ?? ?? ?? 48 8B 44 24 20") + 28;
+    new_game = relative(new_game_return);
+    auto continue_game = text.find("continue", "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 84 C0 75 06 48 83 C4 20 5B C3 E8 ?? ?? ?? ?? 8B 93 48 01 00 00 48 8B C8 E8");
+    can_continue = relative(continue_game + 22);
+    resume = relative(continue_game + 51);
+    chapter_button = text.find("chapterButton", "4C 8B DC 55 56 49 8D AB 88 FB FF FF 48 81 EC 68 05 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 20 04 00 00");
+    end_button = text.find("endButton", "40 53 55 56 57 41 55 41 57 48 81 EC 28 03 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 10 03 00 00 8B BC 24 80 03 00 00");
+    map_change = text.find("mapChange", "40 55 56 57 48 8D AC 24 70 EA FF FF B8 90 16 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05");
+    replay_return = text.find("replay", "E8 ?? ?? ?? ?? 48 85 C0 75 28 4D 85 F6 0F 84 ?? ?? ?? ?? 4D 8B 86 D8 00 00 00 48 8B CB 48 8B 97 48 01 00 00 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 80 78 38 01") + 5;
+    replay_fallback = replay_return + 36;
+    lookup = relative(replay_return);
+    tutorials = relative(text.find("tutorials", "48 8B 05 ?? ?? ?? ?? 48 8B F9 83 78 08 00 75 16 48 8B 41 08 48 85 C0 74 0D 80 B8 40 01 00 00 00") + 7);
+    inventory = text.find("inventory", "40 53 57 41 55 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 80 00 00 00 48 8B 01 0F B6 FA 88 54 24 51");
+    inventory_type = relative(text.find("inventoryType", "E8 ?? ?? ?? ?? 48 85 DB 0F 84 ?? ?? ?? ?? 41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B") + 5);
+    difficulty = relative(text.find("difficulty", "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 4C 8B 15 ?? ?? ?? ?? 4C 8D 4C 24 38 44 8B 83 20 01 00 00") + 12);
+    logic = text.find("logic", "40 57 B8 40 40 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 40 00 00 48 8B 05 ?? ?? ?? ?? 49 8B F8 83 78 08 00 0F 84 ?? ?? ?? ??");
+    node_enabled = relative(logic + 40);
+    pin_index = relative(text.find("pin", "49 8B 08 48 89 9C 24 50 40 00 00 E8 ?? ?? ?? ?? 0F B7 57 0C 41 B8 02 00 00 00 48 8B C8 48 8B D8 E8 ?? ?? ?? ?? 0F B7 C8 48 8D 14 89") + 37);
+    pin_value = relative(text.find("pinValue", "48 8B 0F 48 8D 53 0C E8 ?? ?? ?? ?? 83 78 08 00 74 ?? 48 8B 0D ?? ?? ?? ?? 4C 8B 00 48 8B 11 48 8D 4C 24 20 48 8B 5A 48") + 12);
+
+    give = text.find("give", "40 53 55 56 41 54 48 81 EC 88 00 00 00 48 8B 01 49 8B F0 48 8B DA 4C 8B E1 FF 90 D0 0E 00 00");
+    perk_type = relative(text.find("perks", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 30 C4 04 00", "idDeclPerk") + 33);
+    find_decl = relative(text.find("findDecl", "41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B C0 49 8B D4") + 17);
+    auto perk = text.find("addPerk", "48 8B 17 48 8B CB E8 ?? ?? ?? ?? 88 06 45 33 C9 48 8B 17 45 33 C0 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
+    owns_perk = relative(perk + 11);
+    add_perk = relative(perk + 40);
+    activate_perk = relative(text.find("activatePerk", "48 8B 17 45 33 C9 C6 44 24 30 01 41 B0 01 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??") + 32);
+    stat_id = relative(text.find("statId", "48 8D 15 ?? ?? ?? ?? 48 8D 4D E7 48 89 45 EF E8 ?? ?? ?? ?? 48 8B 45 E7 48 8D 55 D7 45 33 C9 48 89 45 D7 48 8B 45 EF") + 20);
+    balance = relative(text.find("balance", "48 8B 47 08 48 89 44 24 38 E8 ?? ?? ?? ?? 41 8B 4C 1E 14 2B C8 03 F1") + 14);
+    credit = relative(text.find("credit", "48 89 4C 24 58 48 8D 54 24 50 49 8B CF 48 89 44 24 50 E8 ?? ?? ?? ?? 49 8B 44 24 08 FF C5") + 23);
+    quest_system = text.find("quests", "48 83 EC 28 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 75 05 48 83 C4 28 C3 48 05 10 1A 00 00 48 83 C4 28 C3");
+    unlock = text.find("unlock", "48 89 5C 24 18 56 48 83 EC 20 48 8B D9 0F B6 F2 8B 49 10 83 F9 04 0F 84 ?? ?? ?? ?? 48 89 7C 24 38 33 FF 83 F9 01 7F ?? 8B 43 14");
+    life_item = relative(text.find("life", "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 83 78 08 00 7E ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? 33 C0") + 22);
+    add_life = text.find("addLife", "48 89 5C 24 10 48 89 6C 24 18 56 48 83 EC 20 48 8B 41 38 48 8B D9 41 0F B6 E8 8B F2 48 8B 08 48 8B 01 FF 90 C0 04 00 00");
+    can_revive = text.find("canRevive", "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 20 48 8B 41 38 48 8B E9 45 0F B6 E0 4C 8B FA 4C 8B 30 49 8B CE 49 8B 06 FF 90 C0 04 00 00");
+}
+
+bool Game::accepts(Ptr instance) const {
+    return instance && instance == field(commands) && field(instance, 0x10) &&
+           method(instance, 0x40) == dispatch && method(instance, 0x58) == pump;
+}
+
+void Game::register_commands(Ptr instance, Command handler) {
+    if (system == instance) return;
+    system = instance;
+    const int mode = call<int>(method(system, 8), system);
+    for (int m : {0, 1}) {
+        call<void>(method(system, 0x10), system, m);
+        for (const char* name : {"tda_check", "tda_buy", "tda_mastery", "tda_finish", "tda_exit", "tda_bind", "tda_recover"})
+            call<void>(method(system, 0x18), system, name, handler, "The Dark Archipelago", nullptr, 2);
+    }
+    call<void>(method(system, 0x10), system, mode);
+}
+
+std::string Game::fixed_command(Ptr context) const {
+    if (!context || !field(node_enabled) || field<int>(field(node_enabled), 8)) return {};
+    const auto host = field(context);
+    if (!host) return {};
+    const auto graph = field(host, 0x158);
+    if (!graph) return {};
+    auto index = call<unsigned short>(pin_index, graph, field<unsigned short>(context, 12), 2);
+    if (index == 0xffff || index >= field<int>(graph, 0xb8)) return {};
+    auto pin = field(graph, 0xb0) + index * 0x28;
+    if ((field<unsigned>(pin, 4) & 0x60011) == 0x60011) return {};
+    auto value = call<Ptr>(pin_value, host, pin + 12);
+    return value ? string_at(value) : std::string{};
+}
+
+std::string Game::selected_save() const {
+    if (!field(user_system) || !field(world, 0x1640)) return {};
+    int user = -1;
+    call<Ptr>(local_user, field(user_system), &user);
+    if (user < 0) return {};
+    const auto slot = call<Ptr>(active_slot, field(world, 0x1640), user);
+    if (!slot) return {};
+    const auto name = field<const char*>(slot, 8);
+    if (!name || strnlen_s(name, 10) != 9) return {};
+    std::string save(name, 9);
+    if (!save.starts_with("AUTOSAVE") || save.back() < '0' || save.back() > '9') return {};
+    return save;
+}
+
+int Game::saved_chapter() const {
+    if (!field(menu_system)) return 0;
+    auto data = call<Ptr>(details, field(menu_system) + 0x1340);
+    auto name = data ? field<const char*>(data, 0x28) : nullptr;
+    return name ? catalog.chapter(name) : 0;
+}
+
+bool Game::occupied(Ptr menu) const {
+    return call<bool>(can_continue, menu);
+}
+
+Ptr Game::launch_option(int number) const {
+    auto options = call<Ptr>(find_decl, launch_type, "campaign/chapter_select_main", 1);
+    if (!options || !field(options, 0x80) || number < 1 || number > field<int>(options, 0x88)) return nullptr;
+    auto entry = field(options, 0x80) + (number - 1) * 0x160;
+    if (field<int>(entry, 0x158) != 1 || catalog.chapter(string_at(entry + 0x40)) != number ||
+        string_at(entry + 0xd8) != catalog.chapters.at(number).checkpoint) return nullptr;
+    return entry;
+}
+
+void Game::start_inventory(Ptr actor, bool restore, Id weapon, void (*original)(Ptr, bool)) const {
+    auto entries = field(actor, 0xfb8);
+    if (weapon && entries && field<int>(actor, 0xfc0) == 8) {
+        auto& equipped = field(entries, 2 * 0x28 + 0x10);
+        const auto previous = equipped;
+        const auto name = previous ? field<const char*>(previous, 8) : nullptr;
+        if (name && std::string_view(name) == "weapon/slayer/super_shotgun_combat") {
+            const auto& key = catalog.items.at(weapon).actions.front().key;
+            auto chosen = call<Ptr>(find_decl, call<Ptr>(inventory_type), key.c_str(), 1);
+            if (chosen) {
+                equipped = chosen;
+                original(actor, restore);
+                equipped = previous;
+                return;
+            }
+        }
+    }
+    original(actor, restore);
+}
+
+void Game::set_tutorials_disabled(bool disabled) {
+    auto setting = field(tutorials);
+    if (!setting || setting != tutorial_setting) tutorial_setting = nullptr;
+    if (disabled && setting) {
+        if (!tutorial_setting) saved_tutorials = field<int>(setting, 8);
+        tutorial_setting = setting;
+        field<int>(setting, 8) = 0;
+    } else if (tutorial_setting) {
+        field<int>(setting, 8) = saved_tutorials;
+        tutorial_setting = nullptr;
+    }
+}
+
+void Game::exit_level() {
+    if (system && map && !field<unsigned short>(world, 0x15d0)) call<void>(dispatch, system, "disconnect", map);
+}
+
+Frame Game::frame() {
+    Frame state;
+    state.save = selected_save();
+    player_state = 0;
+    player = nullptr;
+    map = field(world, 0x48);
+    if (field<int>(world, 0x40) != 2 || !map) {
+        remote_death = nullptr;
+        return state;
+    }
+    if (remote_death != map + 0x560dd8) remote_death = nullptr;
+    const auto name = call<const char*>(method(map, 0xa8), map);
+    if (!name || !(state.chapter = catalog.chapter(name))) return state;
+    if (state.save.empty() || !call<bool>(method(map, 0xc8), map)) return state;
+    player = call<Ptr>(method(map, 0x4c0), map);
+    if (!player || !field(player, 0x5860)) return state;
+    state.player = reinterpret_cast<uintptr_t>(player);
+    player_state = field<int>(field(player, 0x5860), 12);
+    if (player_state != 4) remote_death = nullptr;
+    state.playing = player_state == 4 && !field<unsigned short>(world, 0x15d0) &&
+        !field<bool>(player, 0x4170) && !field<int>(player, 0x5c08) &&
+        !field<bool>(player, 0x19cd4) && !field<bool>(player, 0x37cc0) && field<bool>(player, 0x38208);
+    if (state.playing) {
+        const int mode = call<int>(difficulty, map);
+        state.death_link = Frame::normal_difficulty(mode) && !field<bool>(player, 0x2f20);
+    }
+    return state;
+}
+
+Ptr Game::quest_list() const {
+    auto quests = call<Ptr>(quest_system);
+    if (!quests || !field(quests) || field<int>(quests, 8) > 65536) return nullptr;
+    for (int offset = 0x38; offset <= 0x3c; ++offset) if (quests[offset]) return nullptr;
+    return quests;
+}
+
+bool Game::completed(const std::string& id) const {
+    auto list = quest_list();
+    if (!list) return false;
+    for (int i = 0; i < field<int>(list, 8); ++i) {
+        const auto quest = field(list) + i * 0xc8;
+        if (field(quest, 8) && string_at(field(quest, 8) + 0x90) == id)
+            return field<int>(quest, 0x10) == 4;
+    }
+    return false;
+}
+
+void Game::notify(const std::string& message) {
+    std::string line = message.substr(0, 384);
+    for (char& c : line) if (static_cast<unsigned char>(c) < 32 || c == '^') c = ' ';
+    reinterpret_cast<void(*)(const char*, ...)>(console_print)("[Maykr] %s\n", line.c_str());
+    std::scoped_lock guard(display);
+    banner.clear();
+    for (unsigned char c : line) {
+        if ((c & 0xc0) != 0x80) banner += c < 127 ? char(c) : '?';
+        if (banner.size() >= 168) break;
+    }
+    visible_until = Clock::now() + std::chrono::seconds(8);
+}
+
+void Game::clear_notification() {
+    std::scoped_lock guard(display);
+    banner.clear();
+    visible_until = {};
+}
+
+void Game::paint(Ptr canvas) {
+    std::unique_lock guard(display, std::try_to_lock);
+    if (!guard || !canvas || Clock::now() >= visible_until) return;
+    constexpr float shadow[]{0.f, 0.f, 0.f, 1.f};
+    constexpr float color[]{0.65f, 1.f, 0.86f, 1.f};
+    float y = 90.f;
+    for (size_t pos = 0; pos < banner.size(); y += 22.f) {
+        auto end = pos + 56;
+        if (end < banner.size()) {
+            const auto space = banner.rfind(' ', end);
+            if (space != banner.npos && space > pos) end = space;
+        }
+        const auto line = banner.substr(pos, end - pos);
+        call<void>(draw_string, canvas, 37.f, y + 1.f, line.c_str(), shadow, true, 1.f);
+        call<void>(draw_string, canvas, 36.f, y, line.c_str(), color, true, 1.f);
+        pos = end;
+        if (pos < banner.size() && banner[pos] == ' ') ++pos;
+    }
+}
+
+Result Game::apply(const Action& action) {
+    const auto key = action.key.c_str();
+    switch (action.kind) {
+    case Action::give:
+        if (!action.key.starts_with("ammo/") && in_inventory(player, action.key)) return Result::applied;
+        return call<bool>(give, player, key, "1") ? Result::applied : Result::retry;
+    case Action::ammo:
+        return call<bool>(give, player, "ammo", "1") ? Result::applied : Result::retry;
+    case Action::block: {
+        auto shell = field(player, 0x369e0);
+        if (!shell) return Result::retry;
+        auto& angle = field<float>(shell, 0x8d4);
+        if (angle != 1.f && angle != 360.f) return Result::retry;
+        angle = 360.f;
+        return Result::applied;
+    }
+    case Action::perk:
+    case Action::activate: {
+        auto decl = call<Ptr>(find_decl, perk_type, key, 1);
+        if (!decl) return Result::retry;
+        auto perks = player + 0x1dd0;
+        if (!call<bool>(owns_perk, perks, decl)) call<void>(add_perk, perks, decl, false, false, false, false);
+        if (!call<bool>(owns_perk, perks, decl)) return Result::uncertain;
+        if (action.kind == Action::activate)
+            call<void>(activate_perk, perks, decl, true, false, false, false, true);
+        return Result::applied;
+    }
+    case Action::currency: {
+        Stat stat{};
+        call<void>(stat_id, &stat, key);
+        if (!stat.hash || !stat.name) return Result::retry;
+        const int before = call<int>(balance, player, &stat);
+        call<void>(credit, player, &stat, action.amount);
+        return call<int>(balance, player, &stat) == before + action.amount ? Result::applied : Result::uncertain;
+    }
+    case Action::sigil: {
+        auto manager = map + 0x560dd8;
+        auto life = call<Ptr>(life_item, manager);
+        if (!life) return Result::retry;
+        const int count = call<int>(method(life, 0x168), life);
+        const int limit = call<int>(method(life, 0x170), life);
+        if (limit >= 0 && count >= limit) return Result::retry;
+        call<void>(add_life, manager, 1, true);
+        return call<int>(method(life, 0x168), life) == count + 1 ? Result::applied : Result::uncertain;
+    }
+    case Action::unlock: {
+        auto list = quest_list();
+        if (!list) return Result::retry;
+        Ptr main = nullptr;
+        std::vector<Ptr> related;
+        for (int i = 0; i < field<int>(list, 8); ++i) {
+            auto quest = field(list) + i * 0xc8;
+            if (!field(quest, 8)) continue;
+            auto id = string_at(field(quest, 8) + 0x90);
+            if (id == action.key) main = quest;
+            else if (id.starts_with(action.key + "_")) related.push_back(quest);
+        }
+        if (!main) return Result::retry;
+        related.push_back(main);
+        for (auto q : related) {
+            if (field<int>(q, 0x10) < 2) call<void>(unlock, q, false);
+            if (field<int>(q, 0x10) < 2) return Result::uncertain;
+        }
+        return Result::applied;
+    }
+    }
+    return Result::retry;
+}
+
+bool Game::bypass_sigil(Ptr manager) {
+    return manager && manager == remote_death && GetTickCount64() < deadline &&
+           remote_death.compare_exchange_strong(manager, nullptr);
+}
+
+bool Game::death(bool hardcore) {
+    if (!hardcore) {
+        auto life = call<Ptr>(life_item, map + 0x560dd8);
+        const int count = life ? call<int>(method(life, 0x168), life) : 0;
+        if (count > 0) {
+            call<void>(method(life, 0x180), life, count - 1, true);
+            notify(call<int>(method(life, 0x168), life) == count - 1 ?
+                   "DeathLink consumed a Life Sigil." : "Could not consume a Life Sigil.");
+            return false;
+        }
+    } else {
+        deadline = GetTickCount64() + 1000;
+        remote_death = map + 0x560dd8;
+    }
+    call<void>(dispatch, system, "kill", map);
+    return true;
+}
+}
