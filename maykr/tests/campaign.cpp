@@ -1,0 +1,367 @@
+#include "maykr.h"
+#include "wswrap.hpp"
+
+#include <ctime>
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+using namespace maykr;
+using wswrap::WS;
+
+const Room room{"A", "Atlan", 0, 1, {
+    {"world_version", "0.1.0"}, {"campaign", "campaign/main"}, {"chapter_order", "chapter_access"},
+    {"chapters", {1, 2, 3}}, {"starting_chapters", {2}}, {"goal_chapter_as_item", false},
+    {"loadout", {51000001, 51000021, 51000031}}, {"death_link", false}, {"death_link_mode", "soft"}
+}};
+const Frame hebeth{"AUTOSAVE0", 2, true};
+const std::vector<Receipt> start{{51000001, -2, 1}, {51000021, -2, 1}, {51000031, -2, 1}};
+constexpr Id gold = 51000061, sigil = 51000052, khalim = 51000081;
+constexpr auto pickup = "tda_check objective_pickup_gold_gold_medium_1";
+constexpr auto wallet = "STAT_PLAYER_CURRENCY_GOLD";
+
+void require(bool ok, const std::string& message) {
+    if (!ok) throw std::runtime_error(message);
+}
+
+void expect_rejection(auto action) {
+    try { action(); }
+    catch (const std::runtime_error&) { return; }
+    throw std::runtime_error("Unexpectedly accepted invalid campaign data.");
+}
+
+struct Profile {
+    fs::path path = fs::current_path() / ("maykr-test-" + std::to_string(Clock::now().time_since_epoch().count()));
+    Profile() { require(fs::create_directory(path), "Cannot create isolated profile."); }
+    ~Profile() {
+        std::error_code error;
+        fs::remove_all(path, error);
+    }
+};
+
+struct PowerLoss {};
+struct Save final : Engine {
+    Counts effects;
+    int lives = 0;
+    enum { normal, before, after } interrupt = normal;
+
+    Result apply(const Action& action) override {
+        if (interrupt == before) throw PowerLoss{};
+        effects[action.key] += action.amount;
+        if (action.kind == Action::sigil) ++lives;
+        if (interrupt == after) throw PowerLoss{};
+        return Result::applied;
+    }
+    void notify(const std::string&) override {}
+    bool death(bool) override { return false; }
+
+    void play(Campaign& campaign, const Frame& frame = hebeth) {
+        for (int i = 0; i < 30; ++i) campaign.tick(frame, *this);
+    }
+};
+
+void bind_save(Campaign& campaign, const Frame& frame = hebeth) {
+    campaign.reserve(frame.save);
+    campaign.signal(frame, "tda_bind " + frame.save);
+    require(campaign.progress.save == frame.save, "Save was not linked.");
+}
+
+using Step = std::function<void(Runtime&, WS&)>;
+void session(const fs::path& catalog, const fs::path& profile, std::initializer_list<Step> steps) {
+    Runtime runtime(catalog);
+    runtime.log = [](const auto& text) { std::cout << text << '\n'; };
+    auto next = steps.begin();
+    std::exception_ptr failure;
+    WS::step = [&](WS& socket) {
+        try { (*next++)(runtime, socket); }
+        catch (...) { failure = std::current_exception(); }
+        if (failure || next == steps.end()) runtime.stopped = true;
+    };
+    runtime.run({"ws://test.invalid:38281", room.slot, ""}, profile);
+    WS::step = {};
+    if (failure) std::rethrow_exception(failure);
+    require(next == steps.end(), "Session ended early.");
+}
+
+void login(Runtime& runtime, WS& socket, const std::set<Id>& checked = {}) {
+    const int previous = socket.syncs;
+    auto missing = runtime.catalog.locations(room.options);
+    for (Id id : checked) missing.erase(id);
+    Json player{{"team", room.team}, {"slot", room.player}, {"name", room.slot}, {"alias", room.slot}};
+    Json slot{{"name", room.slot}, {"game", game}, {"type", 1}, {"group_members", Json::array()}};
+    Json info{{"cmd", "RoomInfo"}, {"seed_name", room.seed}, {"time", 1.0}, {"games", {game}},
+              {"version", {{"major", 0}, {"minor", 6}, {"build", 7}}}};
+    Json connected{{"cmd", "Connected"}, {"team", room.team}, {"slot", room.player}, {"players", {player}},
+                   {"slot_info", {{std::to_string(room.player), slot}}}, {"slot_data", room.options},
+                   {"missing_locations", missing}, {"checked_locations", checked}};
+    socket.receive(Json::array({info, connected}).dump());
+    require(runtime.campaign && !runtime.campaign->ready && socket.syncs == previous + 1, "Expected initial Sync.");
+}
+
+void receive(WS& socket, const std::vector<Receipt>& items, int index = 0) {
+    Json packet{{"cmd", "ReceivedItems"}, {"index", index}, {"items", items}};
+    socket.receive(Json::array({packet}).dump());
+}
+
+void checks(const fs::path& catalog, const fs::path& profile) {
+    constexpr auto chest = "tda_check s1_facility_v2_gold_target_melee_gold_large_melee_475136550";
+    session(catalog, profile, {
+        [&](Runtime& r, WS& socket) {
+            login(r, socket);
+            receive(socket, start);
+            bind_save(*r.campaign);
+            r.campaign->signal(hebeth, chest);
+            r.campaign->signal(hebeth, chest);
+        },
+        [&](Runtime& r, WS& socket) {
+            require(socket.checks == std::vector<Id>{51101001}, "Repeated chest check.");
+            socket.disconnect();
+            r.campaign->signal(hebeth, pickup);
+            r.campaign->signal(hebeth, pickup);
+        }
+    });
+    session(catalog, profile, {
+        [](Runtime& r, WS& socket) { login(r, socket, {51101001}); },
+        [](Runtime&, WS& socket) {
+            require(socket.checks.empty(), "Sent checks before history verification.");
+            receive(socket, start);
+        },
+        [](Runtime& r, WS& socket) {
+            r.campaign->signal(hebeth, pickup);
+            require(socket.checks == std::vector<Id>{51101002}, "Incorrect offline replay.");
+        },
+        [](Runtime&, WS& socket) {
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51101002]}])");
+        },
+        [](Runtime& r, WS& socket) {
+            require(socket.checks.size() == 1 && r.campaign->progress.pending.empty(), "Check was not reconciled.");
+        }
+    });
+}
+
+void delivery(const fs::path& path, const fs::path& profile) {
+    auto history = start;
+    history.insert(history.end(), {{gold, 101, 2}, {sigil, 102, 2}, {khalim, -1, 0}});
+    Save save;
+    session(path, profile, {
+        [&](Runtime& r, WS& socket) {
+            login(r, socket);
+            receive(socket, history);
+            bind_save(*r.campaign);
+            save.play(*r.campaign);
+            require(save.lives == 1 && save.effects[wallet] == 500, "Missing item delivery.");
+            require(r.campaign->accessible(1), "Access item did not open Khalim.");
+            --save.lives;
+            receive(socket, {{gold, 104, 2}}, 7);
+            require(!r.campaign->ready && socket.syncs == 2, "History gap did not request Sync.");
+            save.play(*r.campaign);
+            require(save.effects[wallet] == 500, "Applied an item across a gap.");
+        },
+        [&](Runtime& r, WS& socket) {
+            history.insert(history.end(), {{gold, 103, 2}, {gold, 104, 2}});
+            receive(socket, history);
+            receive(socket, {{gold, 104, 2}}, 7);
+            save.play(*r.campaign);
+            require(save.effects[wallet] == 1500 && !save.lives, "Replay lost a copy or restored a spent Sigil.");
+        }
+    });
+    Catalog catalog(path);
+    Campaign resumed(catalog, room, profile);
+    require(resumed.progress.next == history.size(), "Delivery index did not survive restart.");
+    const auto checkpoint = save.effects;
+    resumed.reconcile(0, history, {});
+    save.play(resumed);
+    require(save.effects == checkpoint && !save.lives, "Restart repeated an effect.");
+    history.back().item = sigil;
+    expect_rejection([&] { resumed.reconcile(0, history, {}); });
+}
+
+void isolation(const fs::path& path, const fs::path& profile) {
+    const auto file = profile / "connection.json";
+    expect_rejection([&] { connection(file, true); });
+    Json request{{"server", "wss://test.invalid:38281"}, {"slot", room.slot}, {"password", ""}, {"expires_at", 1}};
+    store(file, request);
+    expect_rejection([&] { connection(file, true); });
+    require(!fs::exists(file), "Expired request retained.");
+    request["expires_at"] = std::time(nullptr) + 120;
+    store(file, request);
+    require(connection(file, true).slot == room.slot && !fs::exists(file), "Launch request was not consumed.");
+
+    Catalog catalog(path);
+    {
+        Campaign a(catalog, room, profile);
+        a.reconcile(0, start, {});
+        bind_save(a);
+        a.signal(hebeth, pickup);
+        expect_rejection([&] { Campaign concurrent(catalog, room, profile); });
+    }
+    auto other = room;
+    other.seed = "B";
+    auto teammate = room;
+    teammate.player = 2;
+    teammate.slot = "Hebeth";
+    for (const auto& id : {other, teammate}) {
+        Campaign b(catalog, id, profile);
+        require(b.progress.local.empty() && b.progress.history.empty(), "Inherited another slot's progress.");
+        expect_rejection([&] { b.reserve(hebeth.save); });
+    }
+    auto changed = room;
+    changed.slot = "Unexpected";
+    expect_rejection([&] { Campaign invalid(catalog, changed, profile); });
+    session(path, profile, {
+        [](Runtime& r, WS& socket) {
+            login(r, socket);
+            socket.disconnect();
+            socket.connect();
+            socket.receive(R"([{"cmd":"RoomInfo","seed_name":"B","time":1,"version":{"minor":6,"build":7}}])");
+            require(r.stopped && socket.checks.empty(), "Accepted a room change during authentication.");
+        }
+    });
+    Campaign resumed(catalog, room, profile);
+    Save save;
+    save.play(resumed);
+    require(save.effects.empty(), "Delivered before authentication.");
+    resumed.reconcile(0, start, {});
+    const Frame vanilla{"AUTOSAVE9", 2, true};
+    save.play(resumed, vanilla);
+    resumed.signal(vanilla, "tda_finish");
+    require(save.effects.empty() && resumed.progress.finishing.empty(), "Applied AP progress to an unrelated save.");
+    require(resumed.progress.pending == std::set<Id>{51101002}, "Lost the original room's queue.");
+    save.play(resumed);
+    require(!save.effects.empty(), "Original save did not resume.");
+}
+
+void purchases(const fs::path& path, const fs::path& profile) {
+    Catalog catalog(path);
+    const auto& first = catalog.items.at(51000101).actions.front().key;
+    const auto& second = catalog.items.at(51000102).actions.front().key;
+    auto history = start;
+    history.insert(history.end(), {{gold, 101, 2}, {51000102, 102, 2}});
+    Save save;
+    {
+        Campaign campaign(catalog, room, profile);
+        campaign.reconcile(0, history, {51102001});
+        bind_save(campaign);
+        save.play(campaign);
+        require(save.effects[wallet] == 500 && save.effects[second] == 1 && campaign.progress.local.empty(),
+                "An AP upgrade or server check counted as a purchase.");
+        // the Shrine charges the wallet before sending its receipt
+        save.effects[wallet] -= 50;
+        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1");
+        save.play(campaign);
+        require(campaign.progress.local.contains(51102001) && campaign.progress.pending.empty(),
+                "A server check suppressed or repeated a local purchase.");
+        require(!save.effects[first] && save.effects[wallet] == 450, "Payment granted the upgrade or changed twice.");
+        save.effects[wallet] -= 125;
+        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2");
+    }
+    Campaign resumed(catalog, room, profile);
+    require(resumed.progress.local == std::set<Id>{51102001, 51102002}, "Lost paid levels after checkpoint.");
+    history.push_back({51000101, 103, 2});
+    resumed.reconcile(0, history, {51102001});
+    resumed.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2");
+    save.play(resumed);
+    require(resumed.progress.pending == std::set<Id>{51102002}, "Incorrect purchase queue after checkpoint.");
+    require(save.effects[wallet] == 325 && save.effects[first] == 1 && save.effects[second] == 1,
+            "Restoring the checkpoint refunded a purchase or duplicated a perk.");
+}
+
+void recovery(const fs::path& path, const fs::path& profile) {
+    Catalog catalog(path);
+    for (auto when : {Save::before, Save::after}) {
+        const bool applied = when == Save::after;
+        const auto account = profile / (applied ? "after" : "before");
+        Save save;
+        auto history = start;
+        {
+            Campaign campaign(catalog, room, account);
+            campaign.reconcile(0, history, {});
+            bind_save(campaign);
+            save.play(campaign);
+            history.push_back({gold, 101, 2});
+            campaign.reconcile(0, history, {});
+            save.interrupt = when;
+            try {
+                save.play(campaign);
+                throw std::runtime_error("The delivery was not interrupted.");
+            } catch (PowerLoss&) {}
+        }
+        save.interrupt = Save::normal;
+        {
+            Campaign resumed(catalog, room, account);
+            resumed.reconcile(0, history, {});
+            save.play(resumed);
+            require(resumed.progress.uncertain == 3 && save.effects[wallet] == (applied ? 500 : 0),
+                    "Replayed an uncertain delivery before confirmation.");
+            resumed.signal(hebeth, applied ? "tda_recover 3 applied" : "tda_recover 3 retry");
+            save.play(resumed);
+            require(save.effects[wallet] == 500, "Recovery did not credit exactly one pack.");
+        }
+        Campaign confirmed(catalog, room, account);
+        confirmed.reconcile(0, history, {});
+        save.play(confirmed);
+        require(confirmed.progress.next == history.size() && save.effects[wallet] == 500,
+                "Recovery decision did not survive restart.");
+    }
+}
+
+void victory(const fs::path& path, const fs::path& profile) {
+    auto history = start;
+    history.push_back({khalim, 101, 2});
+    session(path, profile, {
+        [&](Runtime& r, WS& socket) {
+            login(r, socket);
+            receive(socket, history);
+            auto& c = *r.campaign;
+            bind_save(c);
+            Save save;
+            save.play(c);
+            c.signal(hebeth, "tda_finish");
+            c.finish(2);
+            require(!c.accessible(3), "Goal opened before Khalim.");
+            c.signal({hebeth.save, 1, true}, "tda_finish");
+            c.finish(1);
+            require(c.accessible(3), "Goal stayed locked after both chapters.");
+            c.finish(3);
+            require(!c.goal(), "Quest without a local finish awarded victory.");
+            socket.disconnect();
+            c.signal({hebeth.save, 3, true}, "tda_finish");
+            require(!c.goal(), "Finish without quest confirmation awarded victory.");
+            c.finish(3);
+            require(c.goal() && socket.goals == 0, "Offline victory was not recorded locally.");
+        }
+    });
+    session(path, profile, {
+        [](Runtime& r, WS& socket) { login(r, socket); },
+        [&](Runtime&, WS& socket) {
+            require(socket.goals == 0, "Sent victory before verifying the room.");
+            receive(socket, history);
+        },
+        [&](Runtime&, WS& socket) { receive(socket, history); },
+        [&](Runtime& r, WS& socket) {
+            require(socket.goals == 1, "Expected one GOAL after restart.");
+            socket.disconnect();
+            socket.connect();
+            login(r, socket);
+            receive(socket, history);
+        },
+        [](Runtime&, WS& socket) { require(socket.goals == 2, "Expected one more GOAL after reconnect."); }
+    });
+}
+}
+
+int main(int argc, char** argv) try {
+    if (argc != 3) return 2;
+    const std::map<std::string, void (*)(const fs::path&, const fs::path&)> scenarios{
+        {"checks", checks}, {"delivery", delivery}, {"isolation", isolation},
+        {"purchases", purchases}, {"recovery", recovery}, {"victory", victory}
+    };
+    Profile profile;
+    const auto account = profile.path / "account";
+    fs::create_directory(account);
+    scenarios.at(argv[1])(argv[2], account);
+    return 0;
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}
