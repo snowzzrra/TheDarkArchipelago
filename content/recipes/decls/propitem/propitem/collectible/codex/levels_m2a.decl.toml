@@ -1,0 +1,7 @@
+replace = [
+    ['edit = {', '''
+edit = {
+		currencyToGive = {
+			num = 0;
+		}'''],
+]

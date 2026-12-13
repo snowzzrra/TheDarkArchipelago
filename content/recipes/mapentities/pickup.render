@@ -1,0 +1,7 @@
+model = "art/pickups/archipelago/logo.idasset";
+materialRemap = {
+	num = 1;
+	item[0] = {
+		to = "material2/art/pickups/archipelago/logo";
+	}
+}

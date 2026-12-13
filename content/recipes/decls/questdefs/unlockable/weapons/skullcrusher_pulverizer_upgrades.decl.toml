@@ -1,0 +1,8 @@
+[quest]
+id = 'quest_unlockable_weapon_skullcrusher_pulverizer'
+drop = ['questUnlocks']
+
+[quest.purchases]
+perks_t1 = 'buy_quest_unlockable_weapon_skullcrusher_pulverizer_perks_t1'
+perks_t2 = 'buy_quest_unlockable_weapon_skullcrusher_pulverizer_perks_t2'
+perks_t3 = 'buy_quest_unlockable_weapon_skullcrusher_pulverizer_perks_t3'

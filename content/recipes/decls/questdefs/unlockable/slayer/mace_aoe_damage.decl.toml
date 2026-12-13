@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_slayer_mace_aoe_damage'
+
+[quest.purchases]
+quest_unlockable_slayer_mace_aoe_damage = 'buy_quest_unlockable_slayer_mace_aoe_damage'

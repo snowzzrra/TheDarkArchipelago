@@ -1,0 +1,8 @@
+[quest]
+id = 'quest_unlockable_weapon_rail_spike_gun_harpoon'
+drop = ['questUnlocks']
+
+[quest.purchases]
+perks_t1 = 'buy_quest_unlockable_weapon_rail_spike_gun_harpoon_perks_t1'
+perks_t2 = 'buy_quest_unlockable_weapon_rail_spike_gun_harpoon_perks_t2'
+perks_t3 = 'buy_quest_unlockable_weapon_rail_spike_gun_harpoon_perks_t3'

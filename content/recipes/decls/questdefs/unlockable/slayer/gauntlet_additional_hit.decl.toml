@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_slayer_gauntlet_additional_hit'
+
+[quest.purchases]
+quest_unlockable_slayer_gauntlet_additional_hit = 'buy_quest_unlockable_slayer_gauntlet_additional_hit'

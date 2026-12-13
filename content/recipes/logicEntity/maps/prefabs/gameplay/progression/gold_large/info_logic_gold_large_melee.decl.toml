@@ -1,0 +1,9 @@
+replace = [
+    ['''
+currencyStat = "STAT_PLAYER_CURRENCY_GOLD";
+							adjustAmount = 50;''', '''
+currencyStat = "STAT_PLAYER_CURRENCY_GOLD";
+							adjustAmount = 0;'''],
+]
+
+[graph]

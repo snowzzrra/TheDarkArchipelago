@@ -1,0 +1,11 @@
+source = 'decls/propitem/propitem/gold/gold_small.decl'
+replace = [
+    ['num = 3;', 'num = 2;'],
+    ['''
+			item[0] = {
+				currencyStat = "STAT_PLAYER_CURRENCY_GOLD";
+			}
+''', ''],
+    ['item[1]', 'item[0]'],
+    ['item[2]', 'item[1]'],
+]

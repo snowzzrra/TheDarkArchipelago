@@ -1,0 +1,20 @@
+replace = [
+    ['''
+givePerksOnReceive = {
+			num = 2;''', '''
+givePerksOnReceive = {
+			num = 1;'''],
+    ['''
+			item[1] = "perk/player/abilities/shield_throw_enable_recall_slam";
+''', ''],
+]
+
+shield_impacts = [
+    [1, 'MI_METAL', 'MI_FORM_ARMOR', 'perk/archipelago/throw', 'damage/archipelago/return'],
+    [2, 'MI_METAL', 'MI_FORM_SHIELD', 'perk/archipelago/throw', 'damage/archipelago/return'],
+    [6, 'MI_METAL', 'MI_FORM_VEHICLE', 'perk/archipelago/throw', 'damage/archipelago/return'],
+    [8, 'MI_GOLD', 'MI_FORM_ACTOR', 'perk/archipelago/throw', 'damage/archipelago/return'],
+    [10, 'MI_ENERGY', 'MI_FORM_SHIELD', 'perk/archipelago/throw', 'damage/archipelago/return'],
+    [12, 'MI_FLESH', 'MI_FORM_ACTOR', 'perk/archipelago/throw', 'damage/archipelago/return'],
+    [14, 'MI_FLESH', 'MI_FORM_ACTOR', 'perk/archipelago/saw', 'damage/shield/impact_superheavy_ai'],
+]

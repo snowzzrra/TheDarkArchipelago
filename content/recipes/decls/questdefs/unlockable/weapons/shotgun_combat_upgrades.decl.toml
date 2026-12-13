@@ -1,0 +1,9 @@
+[quest]
+id = 'quest_unlockable_weapon_combat_shotgun'
+drop = ['questUnlocks']
+
+[quest.purchases]
+perks_t1 = 'buy_quest_unlockable_weapon_combat_shotgun_perks_t1'
+perks_t2 = 'buy_quest_unlockable_weapon_combat_shotgun_perks_t2'
+perks_t3 = 'buy_quest_unlockable_weapon_combat_shotgun_perks_t3'
+perks_t4 = 'buy_quest_unlockable_weapon_combat_shotgun_perks_t4'

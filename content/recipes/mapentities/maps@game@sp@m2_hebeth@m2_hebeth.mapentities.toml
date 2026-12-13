@@ -1,0 +1,123 @@
+[[group]]
+entities = [
+    'objective_pickup_gold_gold_small_1',
+    'objective_pickup_gold_gold_small_10',
+    'objective_pickup_gold_gold_small_2',
+    'objective_pickup_gold_gold_small_3',
+    'objective_pickup_gold_gold_small_5',
+    'objective_pickup_gold_gold_small_6',
+    'objective_pickup_gold_gold_small_7',
+    'objective_pickup_gold_gold_small_8',
+    'objective_pickup_gold_gold_small_9',
+    's1_facility_v2_gold_pickup_gold_gold_small_132',
+    's1_facility_v2_gold_pickup_gold_gold_small_133',
+    's1_facility_v2_gold_pickup_gold_gold_small_134',
+    's1_facility_v2_gold_pickup_gold_gold_small_145',
+    's1_facility_v2_gold_pickup_gold_gold_small_146',
+    's1_facility_v2_gold_pickup_gold_gold_small_147',
+    's1_facility_v2_gold_pickup_gold_gold_small_148',
+    's1_facility_v2_gold_pickup_gold_gold_small_149',
+    's1_facility_v2_gold_pickup_gold_gold_small_168',
+    's1_facility_v2_gold_pickup_gold_gold_small_169',
+    's1_facility_v2_gold_pickup_gold_gold_small_180',
+    's1_facility_v2_gold_pickup_gold_gold_small_191',
+    's1_facility_v2_gold_pickup_gold_gold_small_196',
+    's1_facility_v2_gold_pickup_gold_gold_small_197',
+    's1_facility_v2_gold_pickup_gold_gold_small_198',
+    's1_facility_v2_gold_pickup_gold_gold_small_199',
+    's1_facility_v2_gold_pickup_gold_gold_small_200',
+    's1_facility_v2_gold_pickup_gold_gold_small_201',
+    's1_facility_v2_gold_pickup_gold_gold_small_202',
+    's1_facility_v2_gold_pickup_gold_gold_small_203',
+    's1_facility_v2_gold_pickup_gold_gold_small_204',
+    's1_facility_v2_gold_pickup_gold_gold_small_205',
+    's1_facility_v2_gold_pickup_gold_gold_small_206',
+    's1_facility_v2_gold_pickup_gold_gold_small_207',
+    's1_facility_v2_gold_pickup_gold_gold_small_208',
+    's1_facility_v2_gold_pickup_gold_gold_small_209',
+    's1_facility_v2_gold_pickup_gold_gold_small_210',
+    's1_facility_v2_gold_pickup_gold_gold_small_213',
+    's1_facility_v2_gold_pickup_gold_gold_small_214',
+    's1_facility_v2_gold_pickup_gold_gold_small_215',
+    's1_facility_v2_gold_pickup_gold_gold_small_216',
+    's1_facility_v2_gold_pickup_gold_gold_small_218',
+    's1_facility_v2_gold_pickup_gold_gold_small_219',
+    's1_facility_v2_gold_pickup_gold_gold_small_220',
+    's1_facility_v2_gold_pickup_gold_gold_small_221',
+    's1_facility_v2_gold_pickup_gold_gold_small_222',
+    's1_facility_v2_gold_pickup_gold_gold_small_223',
+]
+pickup_model = 'art/pickups/currency/currency_gold_bar.idasset'
+replace = [
+    ['propItem/propitem/gold/gold_small', 'propItem/propitem/archipelago/gold_small'],
+    ['''
+				emissiveScale = 0.500000;
+''', ''],
+    ['spawnPosition = {', '''
+thinkComponentDecl = "propCoopRotateBob/bob_rotate";
+			spawnPosition = {'''],
+]
+drop = ['logicFXList']
+
+[[group]]
+entities = [
+    'objective_pickup_gold_gold_medium_1',
+    'objective_pickup_gold_gold_medium_2',
+    's1_facility_v2_gold_pickup_gold_gold_medium_19',
+    's1_facility_v2_gold_pickup_gold_gold_medium_26',
+    's1_facility_v2_gold_pickup_gold_gold_medium_27',
+    's1_facility_v2_gold_pickup_gold_gold_medium_30',
+    's1_facility_v2_gold_pickup_gold_gold_medium_32',
+    's1_facility_v2_gold_pickup_gold_gold_medium_33',
+]
+pickup_model = 'art/pickups/currency/currency_gold_bars.idasset'
+replace = [
+    ['propItem/propitem/gold/gold_medium', 'propItem/propitem/archipelago/gold_medium'],
+    ['''
+				emissiveScale = 0.500000;
+''', ''],
+    ['spawnPosition = {', '''
+thinkComponentDecl = "propCoopRotateBob/bob_rotate";
+			spawnPosition = {'''],
+]
+drop = ['logicFXList', 'scale']
+
+[[group]]
+entities = [
+    's1_facility_v2_gold_pickup_collectible_toys_impstalker_toy_pickup_1',
+    's1_facility_v2_gold_pickup_collectible_weapon_skins_railspike_blackjack_skin_b_1',
+]
+pickup_model = 'art/pickups/collectible/question_mark.idasset'
+replace = [
+    ['spawnPosition = {', '''
+thinkComponentDecl = "propCoopRotateBob/bob_rotate";
+			spawnPosition = {'''],
+]
+drop = ['logicFXList', 'materialRemap']
+
+[[group]]
+entities = ['s1_facility_v2_gold_pickup_collectible_codex_1']
+pickup_model = 'art/pickups/codex/codex_a.idasset'
+
+[[group]]
+entities = [
+    's1_facility_v2_pickups_pickup_extra_life_extra_life_1_5',
+    's1_facility_v2_pickups_pickup_extra_life_extra_life_1_6',
+    's1_facility_v2_pickups_pickup_extra_life_extra_life_1_7',
+]
+pickup_model = 'art/pickups/health/health_extra_life.lwo'
+replace = [
+    ['propExtraLife/sp_extra_life_1', 'propItem/propitem/archipelago/sigil'],
+    ['propHealth/slayer/armor_max', 'propItem/propitem/archipelago/sigil'],
+    ['updateFX = true;', 'thinkComponentDecl = "propCoopRotateBob/bob_rotate";'],
+]
+drop = ['logicFXList', 'materialRemap']
+
+[[group]]
+entities = [
+    's3c_atlan_church_exterior_combat_ai_heavy_leader_pinky_rider_tier1_1',
+    's3c_atlan_church_exterior_combat_ai_heavy_leader_pinky_rider_tier2_1',
+]
+replace = [
+    ['logicEntity/game/ai_scripts/leader', 'logicEntity/archipelago/leader', 2],
+]

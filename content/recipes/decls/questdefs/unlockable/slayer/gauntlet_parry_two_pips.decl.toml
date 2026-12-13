@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_slayer_gauntlet_parry_two_pips'
+
+[quest.purchases]
+quest_unlockable_slayer_gauntlet_parry_two_pips = 'buy_quest_unlockable_slayer_gauntlet_parry_two_pips'

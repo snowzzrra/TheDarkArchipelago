@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_shield_saw_increase_duration'
+
+[quest.purchases]
+quest_unlockable_shield_saw_increase_duration = 'buy_quest_unlockable_shield_saw_increase_duration'

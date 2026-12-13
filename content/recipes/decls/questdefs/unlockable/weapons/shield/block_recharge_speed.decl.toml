@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_shield_block_recharge_speed'
+
+[quest.purchases]
+quest_unlockable_shield_block_recharge_speed = 'buy_quest_unlockable_shield_block_recharge_speed'

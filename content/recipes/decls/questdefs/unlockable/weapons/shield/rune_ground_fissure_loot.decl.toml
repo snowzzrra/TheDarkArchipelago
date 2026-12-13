@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_shield_rune_ground_fissure_loot'
+
+[quest.purchases]
+quest_unlockable_shield_rune_ground_fissure_loot = 'buy_quest_unlockable_shield_rune_ground_fissure_loot'

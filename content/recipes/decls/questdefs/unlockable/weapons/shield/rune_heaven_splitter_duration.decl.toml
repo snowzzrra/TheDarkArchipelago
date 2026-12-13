@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_shield_rune_heaven_splitter_duration'
+
+[quest.purchases]
+quest_unlockable_shield_rune_heaven_splitter_duration = 'buy_quest_unlockable_shield_rune_heaven_splitter_duration'

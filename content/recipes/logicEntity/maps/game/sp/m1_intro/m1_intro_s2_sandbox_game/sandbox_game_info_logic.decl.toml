@@ -1,0 +1,8 @@
+[graph]
+remove_links = [3412770209, 2577859741]
+nodes = [
+    [2638532926, 9000, 'EntityOnActivated', 'sandbox_combat_target_relay_e3_weapon_check'],
+]
+links = [
+    [2525302113, 2638532926, 3, 3217746667, 0],
+]

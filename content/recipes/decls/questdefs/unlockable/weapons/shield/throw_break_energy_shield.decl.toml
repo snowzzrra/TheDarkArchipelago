@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_shield_throw_break_energy_shield'
+
+[quest.purchases]
+quest_unlockable_shield_throw_break_energy_shield = 'buy_quest_unlockable_shield_throw_break_energy_shield'

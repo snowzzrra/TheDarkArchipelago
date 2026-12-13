@@ -1,0 +1,16 @@
+replace = [
+    ['''
+startingInventory = {
+		num = 7;''', '''
+startingInventory = {
+		num = 8;'''],
+    ['''
+	}
+	startingLoadout = {''', '''
+		item[7] = {
+			inventoryDecl = "ability_ShieldThrow/ability_shieldthrow";
+		}
+	}
+	startingLoadout = {'''],
+    ['logicEntity/game/progression/weapon_intro_tutorial', 'logicEntity/archipelago/receipts'],
+]

@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_shield_throw_fodder_width'
+
+[quest.purchases]
+quest_unlockable_shield_throw_fodder_width = 'buy_quest_unlockable_shield_throw_fodder_width'

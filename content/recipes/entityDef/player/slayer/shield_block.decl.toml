@@ -1,0 +1,3 @@
+replace = [
+    ['blockValidAngle = 360.000000;', 'blockValidAngle = 1.000000;'],
+]

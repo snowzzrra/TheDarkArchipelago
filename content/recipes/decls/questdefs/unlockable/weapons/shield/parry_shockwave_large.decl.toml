@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_shield_parry_shockwave_large'
+
+[quest.purchases]
+quest_unlockable_shield_parry_shockwave_large = 'buy_quest_unlockable_shield_parry_shockwave_large'

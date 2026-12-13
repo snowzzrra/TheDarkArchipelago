@@ -1,0 +1,61 @@
+[[group]]
+entities = [
+    's1_village_progression_pickup_collectible_toys_imp_legacy_toy_pickup_1',
+    's2_sandbox_progression_pickup_collectible_toys_soldier_toy_pickup_1',
+    's2_sandbox_progression_pickup_collectible_weapon_skins_combat_shotgun_skin_b_1',
+]
+pickup_model = 'art/pickups/collectible/question_mark.idasset'
+replace = [
+    ['spawnPosition = {', '''
+thinkComponentDecl = "propCoopRotateBob/bob_rotate";
+			spawnPosition = {'''],
+]
+drop = ['logicFXList', 'materialRemap']
+
+[[group]]
+entities = [
+    'sandbox_game_pickup_extra_life_extra_life_1_3',
+    'sandbox_game_pickup_extra_life_extra_life_1_5',
+    'village_game_pickup_extra_life_extra_life_1_2',
+]
+pickup_model = 'art/pickups/health/health_extra_life.lwo'
+replace = [
+    ['propExtraLife/sp_extra_life_1', 'propItem/propitem/archipelago/sigil'],
+    ['propHealth/slayer/armor_max', 'propItem/propitem/archipelago/sigil'],
+    ['updateFX = true;', 'thinkComponentDecl = "propCoopRotateBob/bob_rotate";'],
+]
+drop = ['logicFXList', 'materialRemap']
+
+[[group]]
+entities = ['sandbox_game____logic_mobile_armament_pod_______526402692']
+replace = [
+    ['''
+num = 3;
+								item[0] = "sandbox_combat_target_relay_e3_weapon_check";''', '''
+num = 2;
+								item[0] = "sandbox_combat_target_relay_e3_weapon_check";'''],
+    ['''
+item[1] = "tutorial1_target_relay_weapon_wheel_tutorial";
+								item[2] =''', 'item[1] ='],
+]
+
+[[group]]
+entities = ['sandbox_game_pickup_secret_door_key_1_1370916971']
+pickup_model = 'art/pickups/key/key_secret_door.lwo'
+replace = [
+    ['propItem/propitem/keycard/secret', 'propItem/propitem/archipelago/secret'],
+    ['contributesToLightProbeGen = false;', '''
+contributesToLightProbeGen = false;
+				ignoreDesaturate = true;'''],
+    ['spawnPosition = {', '''
+thinkComponentDecl = "propCoopRotateBob/bob_rotate";
+			spawnPosition = {'''],
+]
+drop = ['logicFXList', 'materialRemap']
+
+[[group]]
+entities = [
+    's3_beach_progression_pickup_collectible_codex_1',
+    'sandbox_game_pickup_collectible_codex_1',
+]
+pickup_model = 'art/pickups/codex/codex_a.idasset'

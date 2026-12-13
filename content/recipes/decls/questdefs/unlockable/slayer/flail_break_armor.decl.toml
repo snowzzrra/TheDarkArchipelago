@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_slayer_flail_break_armor'
+
+[quest.purchases]
+quest_unlockable_slayer_flail_break_armor = 'buy_quest_unlockable_slayer_flail_break_armor'

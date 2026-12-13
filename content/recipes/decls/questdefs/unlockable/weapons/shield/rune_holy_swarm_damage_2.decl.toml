@@ -1,0 +1,5 @@
+[quest]
+id = 'quest_unlockable_shield_rune_holy_swarm_damage_2'
+
+[quest.purchases]
+quest_unlockable_shield_rune_holy_swarm_damage_2 = 'buy_quest_unlockable_shield_rune_holy_swarm_damage_2'
