@@ -1,0 +1,9 @@
+{
+	edit = {
+		type = "idRenderModelStatic";
+		model = "models/system/box_50cm.lwo";
+		collisionSetup = {
+			type = "NONE";
+		}
+	}
+}

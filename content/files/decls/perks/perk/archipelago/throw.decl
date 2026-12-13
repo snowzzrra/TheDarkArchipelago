@@ -1,0 +1,7 @@
+{
+	edit = {
+		item = "weapon/slayer/shield";
+		descriptionFlags = "PKF_GENERIC";
+		forceActivate = true;
+	}
+}

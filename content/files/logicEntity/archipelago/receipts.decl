@@ -1,0 +1,3592 @@
+edit = {
+	mainGraph "idLogicGraphAssetEntityMain" {
+		id = 1835832110;
+		nodes = {
+			num = 178;
+			item[0] = {
+				id = 2711991840;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4016036820;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 9240;
+				}
+			}
+			item[1] = {
+				id = 2451068773;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 9240;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1";
+						}
+					}
+				}
+			}
+			item[2] = {
+				id = 950855578;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1985383022;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 9480;
+				}
+			}
+			item[3] = {
+				id = 185665247;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 9480;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2";
+						}
+					}
+				}
+			}
+			item[4] = {
+				id = 1336661772;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 22133496;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 9720;
+				}
+			}
+			item[5] = {
+				id = 2081830473;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 9720;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_combat_shotgun perks_t3";
+						}
+					}
+				}
+			}
+			item[6] = {
+				id = 3520021167;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2671062875;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 9960;
+				}
+			}
+			item[7] = {
+				id = 3799163882;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 9960;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_combat_shotgun perks_t4";
+						}
+					}
+				}
+			}
+			item[8] = {
+				id = 4040495260;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3003541306;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 10200;
+				}
+			}
+			item[9] = {
+				id = 2376919590;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 10200;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/shotgun_combat_mastery";
+						}
+					}
+				}
+			}
+			item[10] = {
+				id = 2784899786;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 1960;
+					y = 10200;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/shotgun_combat_mastery_sub";
+						}
+					}
+				}
+			}
+			item[11] = {
+				id = 764501621;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1667969921;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 10440;
+				}
+			}
+			item[12] = {
+				id = 3526418440;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 10440;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_combat_shotgun_mastery";
+						}
+					}
+				}
+			}
+			item[13] = {
+				id = 3740319165;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 538844511;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 10680;
+				}
+			}
+			item[14] = {
+				id = 979800808;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 10680;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_super_shotgun perks_t1";
+						}
+					}
+				}
+			}
+			item[15] = {
+				id = 1207561223;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3105311973;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 10920;
+				}
+			}
+			item[16] = {
+				id = 2742010706;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 10920;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_super_shotgun perks_t2";
+						}
+					}
+				}
+			}
+			item[17] = {
+				id = 822008977;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3457186931;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 11160;
+				}
+			}
+			item[18] = {
+				id = 3563647940;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 11160;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_super_shotgun perks_t3";
+						}
+					}
+				}
+			}
+			item[19] = {
+				id = 842284371;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2292904251;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 11400;
+				}
+			}
+			item[20] = {
+				id = 255233540;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 11400;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/shotgun_super_mastery";
+						}
+					}
+				}
+			}
+			item[21] = {
+				id = 1745073695;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 1960;
+					y = 11400;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/shotgun_super_mastery_sub";
+						}
+					}
+				}
+			}
+			item[22] = {
+				id = 2063998268;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2246622686;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 11640;
+				}
+			}
+			item[23] = {
+				id = 3587313893;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 11640;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_super_shotgun_mastery";
+						}
+					}
+				}
+			}
+			item[24] = {
+				id = 3503217671;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 517640369;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 11880;
+				}
+			}
+			item[25] = {
+				id = 1159971342;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 11880;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_rail_spike_gun_blackjack perks_t1";
+						}
+					}
+				}
+			}
+			item[26] = {
+				id = 1237814717;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2278801675;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 12120;
+				}
+			}
+			item[27] = {
+				id = 3693777844;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 12120;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_rail_spike_gun_blackjack perks_t2";
+						}
+					}
+				}
+			}
+			item[28] = {
+				id = 1052818731;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4040487325;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 12360;
+				}
+			}
+			item[29] = {
+				id = 2871894818;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 12360;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_rail_spike_gun_blackjack perks_t3";
+						}
+					}
+				}
+			}
+			item[30] = {
+				id = 3290758631;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 164706166;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 12600;
+				}
+			}
+			item[31] = {
+				id = 887901920;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 12600;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/rail_spike_gun_blackjack_mastery";
+						}
+					}
+				}
+			}
+			item[32] = {
+				id = 1405397220;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 1960;
+					y = 12600;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/rail_spike_gun_blackjack_mastery_ricochet";
+						}
+					}
+				}
+			}
+			item[33] = {
+				id = 2118167899;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2958352877;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 12840;
+				}
+			}
+			item[34] = {
+				id = 159389022;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 12840;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_rail_spike_gun_blackjack_mastery";
+						}
+					}
+				}
+			}
+			item[35] = {
+				id = 2401902780;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1302383486;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 13080;
+				}
+			}
+			item[36] = {
+				id = 2256106185;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 13080;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_rail_spike_gun_harpoon perks_t1";
+						}
+					}
+				}
+			}
+			item[37] = {
+				id = 371421446;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3567884996;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 13320;
+				}
+			}
+			item[38] = {
+				id = 527442803;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 13320;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_rail_spike_gun_harpoon perks_t2";
+						}
+					}
+				}
+			}
+			item[39] = {
+				id = 1629766032;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2746133074;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 13560;
+				}
+			}
+			item[40] = {
+				id = 1752634341;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 13560;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_rail_spike_gun_harpoon perks_t3";
+						}
+					}
+				}
+			}
+			item[41] = {
+				id = 1261610978;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2233920340;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 13800;
+				}
+			}
+			item[42] = {
+				id = 3168371609;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 13800;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/rail_spike_gun_harpoon_mastery";
+						}
+					}
+				}
+			}
+			item[43] = {
+				id = 641033246;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3837759452;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 14040;
+				}
+			}
+			item[44] = {
+				id = 2031014245;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 14040;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_rail_spike_gun_harpoon_mastery";
+						}
+					}
+				}
+			}
+			item[45] = {
+				id = 3627991414;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 371887552;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 14280;
+				}
+			}
+			item[46] = {
+				id = 1305730943;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 14280;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_plasma_rifle_accelerator perks_t1";
+						}
+					}
+				}
+			}
+			item[47] = {
+				id = 1094160588;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2401492090;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 14520;
+				}
+			}
+			item[48] = {
+				id = 3571093189;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 14520;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_plasma_rifle_accelerator perks_t2";
+						}
+					}
+				}
+			}
+			item[49] = {
+				id = 909156442;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4163169516;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 14760;
+				}
+			}
+			item[50] = {
+				id = 2749218387;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 14760;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_plasma_rifle_accelerator perks_t3";
+						}
+					}
+				}
+			}
+			item[51] = {
+				id = 2824091129;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1715501391;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 15000;
+				}
+			}
+			item[52] = {
+				id = 1035545584;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 15000;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_plasma_rifle_accelerator perks_t4";
+						}
+					}
+				}
+			}
+			item[53] = {
+				id = 1493475754;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2498849595;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 15240;
+				}
+			}
+			item[54] = {
+				id = 2848723629;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 15240;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/plasma_rifle_accelerator_mastery";
+						}
+					}
+				}
+			}
+			item[55] = {
+				id = 3814781206;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 762625440;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 15480;
+				}
+			}
+			item[56] = {
+				id = 2493532435;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 15480;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_plasma_rifle_accelerator_mastery";
+						}
+					}
+				}
+			}
+			item[57] = {
+				id = 711802022;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3833163792;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 15720;
+				}
+			}
+			item[58] = {
+				id = 3212845743;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 15720;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_plasma_rifle_twin_barrel perks_t1";
+						}
+					}
+				}
+			}
+			item[59] = {
+				id = 3009703196;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2104500650;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 15960;
+				}
+			}
+			item[60] = {
+				id = 646542101;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 15960;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_plasma_rifle_twin_barrel perks_t2";
+						}
+					}
+				}
+			}
+			item[61] = {
+				id = 3294846346;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 175575356;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 16200;
+				}
+			}
+			item[62] = {
+				id = 1368277891;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 16200;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_plasma_rifle_twin_barrel perks_t3";
+						}
+					}
+				}
+			}
+			item[63] = {
+				id = 1510459433;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2484307103;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 16440;
+				}
+			}
+			item[64] = {
+				id = 3488273952;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 16440;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_plasma_rifle_twin_barrel perks_t4";
+						}
+					}
+				}
+			}
+			item[65] = {
+				id = 1761165305;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2769089896;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 16680;
+				}
+			}
+			item[66] = {
+				id = 2553384190;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 16680;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/plasma_rifle_twin_barrel_mastery";
+						}
+					}
+				}
+			}
+			item[67] = {
+				id = 3533532997;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 478749683;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 16920;
+				}
+			}
+			item[68] = {
+				id = 2774390592;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 16920;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_plasma_rifle_twin_barrel_mastery";
+						}
+					}
+				}
+			}
+			item[69] = {
+				id = 1924531963;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1149942488;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 17160;
+				}
+			}
+			item[70] = {
+				id = 712572981;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 17160;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_skullcrusher_choke perks_t1";
+						}
+					}
+				}
+			}
+			item[71] = {
+				id = 3955185473;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3716410210;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 17400;
+				}
+			}
+			item[72] = {
+				id = 3010482575;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 17400;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_skullcrusher_choke perks_t2";
+						}
+					}
+				}
+			}
+			item[73] = {
+				id = 2629330903;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2860833780;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 17640;
+				}
+			}
+			item[74] = {
+				id = 3296157977;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 17640;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_skullcrusher_choke perks_t3";
+						}
+					}
+				}
+			}
+			item[75] = {
+				id = 3653434375;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2780578557;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 17880;
+				}
+			}
+			item[76] = {
+				id = 585565443;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 17880;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/skullcrusher_choke_mastery";
+						}
+					}
+				}
+			}
+			item[77] = {
+				id = 1690727959;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1392167476;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 18120;
+				}
+			}
+			item[78] = {
+				id = 2823667561;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 18120;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_skullcrusher_choke_mastery";
+						}
+					}
+				}
+			}
+			item[79] = {
+				id = 1553565312;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 691122167;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 18360;
+				}
+			}
+			item[80] = {
+				id = 1420264048;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 18360;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_skullcrusher_pulverizer perks_t1";
+						}
+					}
+				}
+			}
+			item[81] = {
+				id = 3314603834;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2956525133;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 18600;
+				}
+			}
+			item[82] = {
+				id = 3450786762;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 18600;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_skullcrusher_pulverizer perks_t2";
+						}
+					}
+				}
+			}
+			item[83] = {
+				id = 2996299692;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3342847707;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 18840;
+				}
+			}
+			item[84] = {
+				id = 3131695964;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 18840;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_skullcrusher_pulverizer perks_t3";
+						}
+					}
+				}
+			}
+			item[85] = {
+				id = 1138348551;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1628819698;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 19080;
+				}
+			}
+			item[86] = {
+				id = 2230948247;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 19080;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/skullcrusher_pulverizer_mastery";
+						}
+					}
+				}
+			}
+			item[87] = {
+				id = 4168888818;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 1960;
+					y = 19080;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/skullcrusher_pulverizer_mastery_reduced";
+						}
+					}
+				}
+			}
+			item[88] = {
+				id = 4156517363;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2182562436;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 19320;
+				}
+			}
+			item[89] = {
+				id = 808974578;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 19320;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_skullcrusher_pulverizer_mastery";
+						}
+					}
+				}
+			}
+			item[90] = {
+				id = 2392041276;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 873294676;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 19560;
+				}
+			}
+			item[91] = {
+				id = 2689498579;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 19560;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_launcher_rocket perks_t1";
+						}
+					}
+				}
+			}
+			item[92] = {
+				id = 396031622;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2902735598;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 19800;
+				}
+			}
+			item[93] = {
+				id = 960965737;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 19800;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_launcher_rocket perks_t2";
+						}
+					}
+				}
+			}
+			item[94] = {
+				id = 1620952592;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3657632376;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 20040;
+				}
+			}
+			item[95] = {
+				id = 1312824575;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 20040;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_launcher_rocket perks_t3";
+						}
+					}
+				}
+			}
+			item[96] = {
+				id = 3723804209;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3791809435;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 20280;
+				}
+			}
+			item[97] = {
+				id = 890682607;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 20280;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/launcher_rocket_mastery";
+						}
+					}
+				}
+			}
+			item[98] = {
+				id = 83861667;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3194055883;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 20520;
+				}
+			}
+			item[99] = {
+				id = 716442780;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 20520;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_launcher_rocket_mastery";
+						}
+					}
+				}
+			}
+			item[100] = {
+				id = 1395803670;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 283193776;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 20760;
+				}
+			}
+			item[101] = {
+				id = 1274132020;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 20760;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_launcher_grenade perks_t1";
+						}
+					}
+				}
+			}
+			item[102] = {
+				id = 3392870316;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2313707530;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 21000;
+				}
+			}
+			item[103] = {
+				id = 3539527566;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 21000;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_launcher_grenade perks_t2";
+						}
+					}
+				}
+			}
+			item[104] = {
+				id = 3174836026;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4277096604;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 21240;
+				}
+			}
+			item[105] = {
+				id = 2785007384;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 21240;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_launcher_grenade perks_t3";
+						}
+					}
+				}
+			}
+			item[106] = {
+				id = 4128617145;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3223916186;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 21480;
+				}
+			}
+			item[107] = {
+				id = 2543234920;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 21480;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/launcher_grenade_mastery";
+						}
+					}
+				}
+			}
+			item[108] = {
+				id = 3905768399;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2870885481;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 21720;
+				}
+			}
+			item[109] = {
+				id = 1585786206;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 21720;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_launcher_grenade_mastery";
+						}
+					}
+				}
+			}
+			item[110] = {
+				id = 2271187201;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2976066850;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 21960;
+				}
+			}
+			item[111] = {
+				id = 3750795215;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 21960;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_reanimator_striker perks_t1";
+						}
+					}
+				}
+			}
+			item[112] = {
+				id = 509001915;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 678067352;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 22200;
+				}
+			}
+			item[113] = {
+				id = 1184482933;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 22200;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_reanimator_striker perks_t2";
+						}
+					}
+				}
+			}
+			item[114] = {
+				id = 1766977581;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1600998414;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 22440;
+				}
+			}
+			item[115] = {
+				id = 832501475;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 22440;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_weapon_reanimator_striker perks_t3";
+						}
+					}
+				}
+			}
+			item[116] = {
+				id = 1066488144;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1139797930;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 22680;
+				}
+			}
+			item[117] = {
+				id = 3300173908;
+				model "idLogicNodeModelUnlockQuest" {
+				}
+				pos = {
+					x = 980;
+					y = 22680;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelQuestDef" {
+							value = "questDefs/unlockable/weapons/reanimator_striker_mastery";
+						}
+					}
+				}
+			}
+			item[118] = {
+				id = 2190859072;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3031000931;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 22920;
+				}
+			}
+			item[119] = {
+				id = 1310593598;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 22920;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_mastery quest_unlockable_weapon_reanimator_striker_mastery";
+						}
+					}
+				}
+			}
+			item[120] = {
+				id = 2701553142;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2612918638;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 23160;
+				}
+			}
+			item[121] = {
+				id = 571130676;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 23160;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_parry_shockwave_large quest_unlockable_shield_parry_shockwave_large";
+						}
+					}
+				}
+			}
+			item[122] = {
+				id = 3196117457;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4250113655;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 23400;
+				}
+			}
+			item[123] = {
+				id = 3450332203;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 23400;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_throw_break_energy_shield quest_unlockable_shield_throw_break_energy_shield";
+						}
+					}
+				}
+			}
+			item[124] = {
+				id = 1525613211;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2236506633;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 23640;
+				}
+			}
+			item[125] = {
+				id = 1267053770;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 23640;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_throw_fodder_width quest_unlockable_shield_throw_fodder_width";
+						}
+					}
+				}
+			}
+			item[126] = {
+				id = 4172746178;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4134689699;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 23880;
+				}
+			}
+			item[127] = {
+				id = 1484701299;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 23880;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_block_recharge_speed quest_unlockable_shield_block_recharge_speed";
+						}
+					}
+				}
+			}
+			item[128] = {
+				id = 8615761;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3122510649;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 24120;
+				}
+			}
+			item[129] = {
+				id = 4144893397;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 24120;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_throw_flesh_shield_boost quest_unlockable_shield_throw_flesh_shield_boost";
+						}
+					}
+				}
+			}
+			item[130] = {
+				id = 3340596764;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4255572612;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 24360;
+				}
+			}
+			item[131] = {
+				id = 1373457147;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 24360;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_saw_increase_duration quest_unlockable_shield_saw_increase_duration";
+						}
+					}
+				}
+			}
+			item[132] = {
+				id = 3956655359;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1233422641;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 24600;
+				}
+			}
+			item[133] = {
+				id = 3568411288;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 24600;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_ground_fissure_distance quest_unlockable_shield_rune_ground_fissure_distance";
+						}
+					}
+				}
+			}
+			item[134] = {
+				id = 3407699555;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1904448011;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 24840;
+				}
+			}
+			item[135] = {
+				id = 1220050796;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 24840;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_ground_fissure_loot quest_unlockable_shield_rune_ground_fissure_loot";
+						}
+					}
+				}
+			}
+			item[136] = {
+				id = 4032900070;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3482844748;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 25080;
+				}
+			}
+			item[137] = {
+				id = 3267943885;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 25080;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_ground_fissure_number quest_unlockable_shield_rune_ground_fissure_number";
+						}
+					}
+				}
+			}
+			item[138] = {
+				id = 2374139812;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 924627916;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 25320;
+				}
+			}
+			item[139] = {
+				id = 3688705861;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 25320;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_holy_swarm_damage_1 quest_unlockable_shield_rune_holy_swarm_damage_1";
+						}
+					}
+				}
+			}
+			item[140] = {
+				id = 344665630;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2920669814;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 25560;
+				}
+			}
+			item[141] = {
+				id = 368464557;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 25560;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_holy_swarm_damage_2 quest_unlockable_shield_rune_holy_swarm_damage_2";
+						}
+					}
+				}
+			}
+			item[142] = {
+				id = 1670127240;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3641889504;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 25800;
+				}
+			}
+			item[143] = {
+				id = 3871374282;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 25800;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_holy_swarm_damage_3 quest_unlockable_shield_rune_holy_swarm_damage_3";
+						}
+					}
+				}
+			}
+			item[144] = {
+				id = 3416474872;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2289054558;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 26040;
+				}
+			}
+			item[145] = {
+				id = 3691052853;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 26040;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_auto_cannon_duration quest_unlockable_shield_rune_auto_cannon_duration";
+						}
+					}
+				}
+			}
+			item[146] = {
+				id = 3496357111;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3864694996;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 26280;
+				}
+			}
+			item[147] = {
+				id = 2717534854;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 26280;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_auto_cannon_mitigation quest_unlockable_shield_rune_auto_cannon_mitigation";
+						}
+					}
+				}
+			}
+			item[148] = {
+				id = 3387166601;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2318891055;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 26520;
+				}
+			}
+			item[149] = {
+				id = 2059813100;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 26520;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_auto_cannon_firerate quest_unlockable_shield_rune_auto_cannon_firerate";
+						}
+					}
+				}
+			}
+			item[150] = {
+				id = 2147794448;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4235854058;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 26760;
+				}
+			}
+			item[151] = {
+				id = 1180367957;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 26760;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_heaven_splitter_duration quest_unlockable_shield_rune_heaven_splitter_duration";
+						}
+					}
+				}
+			}
+			item[152] = {
+				id = 137366490;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1041020921;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 27000;
+				}
+			}
+			item[153] = {
+				id = 3769104488;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 27000;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_heaven_splitter_radius quest_unlockable_shield_rune_heaven_splitter_radius";
+						}
+					}
+				}
+			}
+			item[154] = {
+				id = 511826730;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 561450624;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 27240;
+				}
+			}
+			item[155] = {
+				id = 3813626312;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 27240;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_shield_rune_heaven_splitter_shock quest_unlockable_shield_rune_heaven_splitter_shock";
+						}
+					}
+				}
+			}
+			item[156] = {
+				id = 206832779;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 921669651;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 27480;
+				}
+			}
+			item[157] = {
+				id = 3974050482;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 27480;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_gauntlet_combo_damage quest_unlockable_slayer_gauntlet_combo_damage";
+						}
+					}
+				}
+			}
+			item[158] = {
+				id = 2377595357;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3276624937;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 27720;
+				}
+			}
+			item[159] = {
+				id = 1977911947;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 27720;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_gauntlet_parry_two_pips quest_unlockable_slayer_gauntlet_parry_two_pips";
+						}
+					}
+				}
+			}
+			item[160] = {
+				id = 1455988882;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2185416379;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 27960;
+				}
+			}
+			item[161] = {
+				id = 1397511422;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 27960;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_gauntlet_shock quest_unlockable_slayer_gauntlet_shock";
+						}
+					}
+				}
+			}
+			item[162] = {
+				id = 1592381453;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 269729273;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 28200;
+				}
+			}
+			item[163] = {
+				id = 551660126;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 28200;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_gauntlet_additional_hit quest_unlockable_slayer_gauntlet_additional_hit";
+						}
+					}
+				}
+			}
+			item[164] = {
+				id = 1084352514;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 4198442090;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 28440;
+				}
+			}
+			item[165] = {
+				id = 3760827694;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 28440;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_flail_cooldown_reduction quest_unlockable_slayer_flail_cooldown_reduction";
+						}
+					}
+				}
+			}
+			item[166] = {
+				id = 642748357;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1520116821;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 28680;
+				}
+			}
+			item[167] = {
+				id = 2262443934;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 28680;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_flail_burn quest_unlockable_slayer_flail_burn";
+						}
+					}
+				}
+			}
+			item[168] = {
+				id = 1298430868;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2364222008;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 28920;
+				}
+			}
+			item[169] = {
+				id = 347627224;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 28920;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_flail_break_armor quest_unlockable_slayer_flail_break_armor";
+						}
+					}
+				}
+			}
+			item[170] = {
+				id = 2499276492;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 1081966821;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 29160;
+				}
+			}
+			item[171] = {
+				id = 1963089126;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 29160;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_flail_aoe_burn quest_unlockable_slayer_flail_aoe_burn";
+						}
+					}
+				}
+			}
+			item[172] = {
+				id = 2743416859;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 2571021443;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 29400;
+				}
+			}
+			item[173] = {
+				id = 328211845;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 29400;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_mace_execution_health quest_unlockable_slayer_mace_execution_health";
+						}
+					}
+				}
+			}
+			item[174] = {
+				id = 2423642942;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 3524512060;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 29640;
+				}
+			}
+			item[175] = {
+				id = 1888855206;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 29640;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_mace_aoe_damage quest_unlockable_slayer_mace_aoe_damage";
+						}
+					}
+				}
+			}
+			item[176] = {
+				id = 362653215;
+				model "idLogicNodeModelCustomEventReceive_v3" {
+					event = {
+						decl = {
+							value = "logicLibrary/archipelago/receipts";
+						}
+						id = 634923697;
+					}
+				}
+				pos = {
+					x = 0;
+					y = 29880;
+				}
+			}
+			item[177] = {
+				id = 2632365973;
+				model "idLogicNodeModelExecuteConsoleCommand" {
+				}
+				pos = {
+					x = 980;
+					y = 29880;
+				}
+				pins = {
+					num = 1;
+					item[0] = {
+						id = 2;
+						variableModel "idLogicVariableModelString" {
+							value = "tda_buy quest_unlockable_slayer_mace_riposte quest_unlockable_slayer_mace_riposte";
+						}
+					}
+				}
+			}
+		}
+		links = {
+			num = 91;
+			item[0] = {
+				id = 1480864027;
+				fromNodeId = 2711991840;
+				fromPinId = 5;
+				toNodeId = 2451068773;
+				toPinId = 0;
+			}
+			item[1] = {
+				id = 3053711678;
+				fromNodeId = 950855578;
+				fromPinId = 5;
+				toNodeId = 185665247;
+				toPinId = 0;
+			}
+			item[2] = {
+				id = 4045858211;
+				fromNodeId = 1336661772;
+				fromPinId = 5;
+				toNodeId = 2081830473;
+				toPinId = 0;
+			}
+			item[3] = {
+				id = 3264881725;
+				fromNodeId = 3520021167;
+				fromPinId = 5;
+				toNodeId = 3799163882;
+				toPinId = 0;
+			}
+			item[4] = {
+				id = 3384956873;
+				fromNodeId = 4040495260;
+				fromPinId = 5;
+				toNodeId = 2376919590;
+				toPinId = 0;
+			}
+			item[5] = {
+				id = 1128270097;
+				fromNodeId = 2376919590;
+				fromPinId = 1;
+				toNodeId = 2784899786;
+				toPinId = 0;
+			}
+			item[6] = {
+				id = 1120648976;
+				fromNodeId = 764501621;
+				fromPinId = 5;
+				toNodeId = 3526418440;
+				toPinId = 0;
+			}
+			item[7] = {
+				id = 3891429063;
+				fromNodeId = 3740319165;
+				fromPinId = 5;
+				toNodeId = 979800808;
+				toPinId = 0;
+			}
+			item[8] = {
+				id = 1184891062;
+				fromNodeId = 1207561223;
+				fromPinId = 5;
+				toNodeId = 2742010706;
+				toPinId = 0;
+			}
+			item[9] = {
+				id = 2348076985;
+				fromNodeId = 822008977;
+				fromPinId = 5;
+				toNodeId = 3563647940;
+				toPinId = 0;
+			}
+			item[10] = {
+				id = 1542372788;
+				fromNodeId = 842284371;
+				fromPinId = 5;
+				toNodeId = 255233540;
+				toPinId = 0;
+			}
+			item[11] = {
+				id = 5327263;
+				fromNodeId = 255233540;
+				fromPinId = 1;
+				toNodeId = 1745073695;
+				toPinId = 0;
+			}
+			item[12] = {
+				id = 3321055297;
+				fromNodeId = 2063998268;
+				fromPinId = 5;
+				toNodeId = 3587313893;
+				toPinId = 0;
+			}
+			item[13] = {
+				id = 3996270082;
+				fromNodeId = 3503217671;
+				fromPinId = 5;
+				toNodeId = 1159971342;
+				toPinId = 0;
+			}
+			item[14] = {
+				id = 3858972218;
+				fromNodeId = 1237814717;
+				fromPinId = 5;
+				toNodeId = 3693777844;
+				toPinId = 0;
+			}
+			item[15] = {
+				id = 918352798;
+				fromNodeId = 1052818731;
+				fromPinId = 5;
+				toNodeId = 2871894818;
+				toPinId = 0;
+			}
+			item[16] = {
+				id = 1891388483;
+				fromNodeId = 3290758631;
+				fromPinId = 5;
+				toNodeId = 887901920;
+				toPinId = 0;
+			}
+			item[17] = {
+				id = 1912565146;
+				fromNodeId = 887901920;
+				fromPinId = 1;
+				toNodeId = 1405397220;
+				toPinId = 0;
+			}
+			item[18] = {
+				id = 3057649276;
+				fromNodeId = 2118167899;
+				fromPinId = 5;
+				toNodeId = 159389022;
+				toPinId = 0;
+			}
+			item[19] = {
+				id = 1773059993;
+				fromNodeId = 2401902780;
+				fromPinId = 5;
+				toNodeId = 2256106185;
+				toPinId = 0;
+			}
+			item[20] = {
+				id = 3094538118;
+				fromNodeId = 371421446;
+				fromPinId = 5;
+				toNodeId = 527442803;
+				toPinId = 0;
+			}
+			item[21] = {
+				id = 2800897667;
+				fromNodeId = 1629766032;
+				fromPinId = 5;
+				toNodeId = 1752634341;
+				toPinId = 0;
+			}
+			item[22] = {
+				id = 896887621;
+				fromNodeId = 1261610978;
+				fromPinId = 5;
+				toNodeId = 3168371609;
+				toPinId = 0;
+			}
+			item[23] = {
+				id = 2046342507;
+				fromNodeId = 641033246;
+				fromPinId = 5;
+				toNodeId = 2031014245;
+				toPinId = 0;
+			}
+			item[24] = {
+				id = 3100874473;
+				fromNodeId = 3627991414;
+				fromPinId = 5;
+				toNodeId = 1305730943;
+				toPinId = 0;
+			}
+			item[25] = {
+				id = 2487969467;
+				fromNodeId = 1094160588;
+				fromPinId = 5;
+				toNodeId = 3571093189;
+				toPinId = 0;
+			}
+			item[26] = {
+				id = 3978720064;
+				fromNodeId = 909156442;
+				fromPinId = 5;
+				toNodeId = 2749218387;
+				toPinId = 0;
+			}
+			item[27] = {
+				id = 1843463909;
+				fromNodeId = 2824091129;
+				fromPinId = 5;
+				toNodeId = 1035545584;
+				toPinId = 0;
+			}
+			item[28] = {
+				id = 1021870467;
+				fromNodeId = 1493475754;
+				fromPinId = 5;
+				toNodeId = 2848723629;
+				toPinId = 0;
+			}
+			item[29] = {
+				id = 2451684054;
+				fromNodeId = 3814781206;
+				fromPinId = 5;
+				toNodeId = 2493532435;
+				toPinId = 0;
+			}
+			item[30] = {
+				id = 818397888;
+				fromNodeId = 711802022;
+				fromPinId = 5;
+				toNodeId = 3212845743;
+				toPinId = 0;
+			}
+			item[31] = {
+				id = 3840546159;
+				fromNodeId = 3009703196;
+				fromPinId = 5;
+				toNodeId = 646542101;
+				toPinId = 0;
+			}
+			item[32] = {
+				id = 4262574786;
+				fromNodeId = 3294846346;
+				fromPinId = 5;
+				toNodeId = 1368277891;
+				toPinId = 0;
+			}
+			item[33] = {
+				id = 2630459738;
+				fromNodeId = 1510459433;
+				fromPinId = 5;
+				toNodeId = 3488273952;
+				toPinId = 0;
+			}
+			item[34] = {
+				id = 1950389677;
+				fromNodeId = 1761165305;
+				fromPinId = 5;
+				toNodeId = 2553384190;
+				toPinId = 0;
+			}
+			item[35] = {
+				id = 4238801375;
+				fromNodeId = 3533532997;
+				fromPinId = 5;
+				toNodeId = 2774390592;
+				toPinId = 0;
+			}
+			item[36] = {
+				id = 2848720627;
+				fromNodeId = 1924531963;
+				fromPinId = 5;
+				toNodeId = 712572981;
+				toPinId = 0;
+			}
+			item[37] = {
+				id = 840672769;
+				fromNodeId = 3955185473;
+				fromPinId = 5;
+				toNodeId = 3010482575;
+				toPinId = 0;
+			}
+			item[38] = {
+				id = 1542779824;
+				fromNodeId = 2629330903;
+				fromPinId = 5;
+				toNodeId = 3296157977;
+				toPinId = 0;
+			}
+			item[39] = {
+				id = 4282516062;
+				fromNodeId = 3653434375;
+				fromPinId = 5;
+				toNodeId = 585565443;
+				toPinId = 0;
+			}
+			item[40] = {
+				id = 33738799;
+				fromNodeId = 1690727959;
+				fromPinId = 5;
+				toNodeId = 2823667561;
+				toPinId = 0;
+			}
+			item[41] = {
+				id = 2913300232;
+				fromNodeId = 1553565312;
+				fromPinId = 5;
+				toNodeId = 1420264048;
+				toPinId = 0;
+			}
+			item[42] = {
+				id = 3199130151;
+				fromNodeId = 3314603834;
+				fromPinId = 5;
+				toNodeId = 3450786762;
+				toPinId = 0;
+			}
+			item[43] = {
+				id = 3992720672;
+				fromNodeId = 2996299692;
+				fromPinId = 5;
+				toNodeId = 3131695964;
+				toPinId = 0;
+			}
+			item[44] = {
+				id = 1249144436;
+				fromNodeId = 1138348551;
+				fromPinId = 5;
+				toNodeId = 2230948247;
+				toPinId = 0;
+			}
+			item[45] = {
+				id = 626071333;
+				fromNodeId = 2230948247;
+				fromPinId = 1;
+				toNodeId = 4168888818;
+				toPinId = 0;
+			}
+			item[46] = {
+				id = 1913635153;
+				fromNodeId = 4156517363;
+				fromPinId = 5;
+				toNodeId = 808974578;
+				toPinId = 0;
+			}
+			item[47] = {
+				id = 90899012;
+				fromNodeId = 2392041276;
+				fromPinId = 5;
+				toNodeId = 2689498579;
+				toPinId = 0;
+			}
+			item[48] = {
+				id = 1863979464;
+				fromNodeId = 396031622;
+				fromPinId = 5;
+				toNodeId = 960965737;
+				toPinId = 0;
+			}
+			item[49] = {
+				id = 3681732233;
+				fromNodeId = 1620952592;
+				fromPinId = 5;
+				toNodeId = 1312824575;
+				toPinId = 0;
+			}
+			item[50] = {
+				id = 301839553;
+				fromNodeId = 3723804209;
+				fromPinId = 5;
+				toNodeId = 890682607;
+				toPinId = 0;
+			}
+			item[51] = {
+				id = 510431573;
+				fromNodeId = 83861667;
+				fromPinId = 5;
+				toNodeId = 716442780;
+				toPinId = 0;
+			}
+			item[52] = {
+				id = 1747647298;
+				fromNodeId = 1395803670;
+				fromPinId = 5;
+				toNodeId = 1274132020;
+				toPinId = 0;
+			}
+			item[53] = {
+				id = 3280158775;
+				fromNodeId = 3392870316;
+				fromPinId = 5;
+				toNodeId = 3539527566;
+				toPinId = 0;
+			}
+			item[54] = {
+				id = 2171483573;
+				fromNodeId = 3174836026;
+				fromPinId = 5;
+				toNodeId = 2785007384;
+				toPinId = 0;
+			}
+			item[55] = {
+				id = 2024368055;
+				fromNodeId = 4128617145;
+				fromPinId = 5;
+				toNodeId = 2543234920;
+				toPinId = 0;
+			}
+			item[56] = {
+				id = 908212315;
+				fromNodeId = 3905768399;
+				fromPinId = 5;
+				toNodeId = 1585786206;
+				toPinId = 0;
+			}
+			item[57] = {
+				id = 4079487734;
+				fromNodeId = 2271187201;
+				fromPinId = 5;
+				toNodeId = 3750795215;
+				toPinId = 0;
+			}
+			item[58] = {
+				id = 1312003421;
+				fromNodeId = 509001915;
+				fromPinId = 5;
+				toNodeId = 1184482933;
+				toPinId = 0;
+			}
+			item[59] = {
+				id = 2787119829;
+				fromNodeId = 1766977581;
+				fromPinId = 5;
+				toNodeId = 832501475;
+				toPinId = 0;
+			}
+			item[60] = {
+				id = 494042696;
+				fromNodeId = 1066488144;
+				fromPinId = 5;
+				toNodeId = 3300173908;
+				toPinId = 0;
+			}
+			item[61] = {
+				id = 2078146816;
+				fromNodeId = 2190859072;
+				fromPinId = 5;
+				toNodeId = 1310593598;
+				toPinId = 0;
+			}
+			item[62] = {
+				id = 1910500868;
+				fromNodeId = 2701553142;
+				fromPinId = 5;
+				toNodeId = 571130676;
+				toPinId = 0;
+			}
+			item[63] = {
+				id = 3473208335;
+				fromNodeId = 3196117457;
+				fromPinId = 5;
+				toNodeId = 3450332203;
+				toPinId = 0;
+			}
+			item[64] = {
+				id = 763398328;
+				fromNodeId = 1525613211;
+				fromPinId = 5;
+				toNodeId = 1267053770;
+				toPinId = 0;
+			}
+			item[65] = {
+				id = 58687958;
+				fromNodeId = 4172746178;
+				fromPinId = 5;
+				toNodeId = 1484701299;
+				toPinId = 0;
+			}
+			item[66] = {
+				id = 895050056;
+				fromNodeId = 8615761;
+				fromPinId = 5;
+				toNodeId = 4144893397;
+				toPinId = 0;
+			}
+			item[67] = {
+				id = 958891403;
+				fromNodeId = 3340596764;
+				fromPinId = 5;
+				toNodeId = 1373457147;
+				toPinId = 0;
+			}
+			item[68] = {
+				id = 3434141296;
+				fromNodeId = 3956655359;
+				fromPinId = 5;
+				toNodeId = 3568411288;
+				toPinId = 0;
+			}
+			item[69] = {
+				id = 1452329437;
+				fromNodeId = 3407699555;
+				fromPinId = 5;
+				toNodeId = 1220050796;
+				toPinId = 0;
+			}
+			item[70] = {
+				id = 1785252118;
+				fromNodeId = 4032900070;
+				fromPinId = 5;
+				toNodeId = 3267943885;
+				toPinId = 0;
+			}
+			item[71] = {
+				id = 3913192638;
+				fromNodeId = 2374139812;
+				fromPinId = 5;
+				toNodeId = 3688705861;
+				toPinId = 0;
+			}
+			item[72] = {
+				id = 2558400072;
+				fromNodeId = 344665630;
+				fromPinId = 5;
+				toNodeId = 368464557;
+				toPinId = 0;
+			}
+			item[73] = {
+				id = 3582369775;
+				fromNodeId = 1670127240;
+				fromPinId = 5;
+				toNodeId = 3871374282;
+				toPinId = 0;
+			}
+			item[74] = {
+				id = 4199445397;
+				fromNodeId = 3416474872;
+				fromPinId = 5;
+				toNodeId = 3691052853;
+				toPinId = 0;
+			}
+			item[75] = {
+				id = 1320630734;
+				fromNodeId = 3496357111;
+				fromPinId = 5;
+				toNodeId = 2717534854;
+				toPinId = 0;
+			}
+			item[76] = {
+				id = 3451514321;
+				fromNodeId = 3387166601;
+				fromPinId = 5;
+				toNodeId = 2059813100;
+				toPinId = 0;
+			}
+			item[77] = {
+				id = 179150722;
+				fromNodeId = 2147794448;
+				fromPinId = 5;
+				toNodeId = 1180367957;
+				toPinId = 0;
+			}
+			item[78] = {
+				id = 622398422;
+				fromNodeId = 137366490;
+				fromPinId = 5;
+				toNodeId = 3769104488;
+				toPinId = 0;
+			}
+			item[79] = {
+				id = 3992237121;
+				fromNodeId = 511826730;
+				fromPinId = 5;
+				toNodeId = 3813626312;
+				toPinId = 0;
+			}
+			item[80] = {
+				id = 2993868247;
+				fromNodeId = 206832779;
+				fromPinId = 5;
+				toNodeId = 3974050482;
+				toPinId = 0;
+			}
+			item[81] = {
+				id = 1797012663;
+				fromNodeId = 2377595357;
+				fromPinId = 5;
+				toNodeId = 1977911947;
+				toPinId = 0;
+			}
+			item[82] = {
+				id = 748759258;
+				fromNodeId = 1455988882;
+				fromPinId = 5;
+				toNodeId = 1397511422;
+				toPinId = 0;
+			}
+			item[83] = {
+				id = 2637516507;
+				fromNodeId = 1592381453;
+				fromPinId = 5;
+				toNodeId = 551660126;
+				toPinId = 0;
+			}
+			item[84] = {
+				id = 513241855;
+				fromNodeId = 1084352514;
+				fromPinId = 5;
+				toNodeId = 3760827694;
+				toPinId = 0;
+			}
+			item[85] = {
+				id = 53638085;
+				fromNodeId = 642748357;
+				fromPinId = 5;
+				toNodeId = 2262443934;
+				toPinId = 0;
+			}
+			item[86] = {
+				id = 897338783;
+				fromNodeId = 1298430868;
+				fromPinId = 5;
+				toNodeId = 347627224;
+				toPinId = 0;
+			}
+			item[87] = {
+				id = 1636837924;
+				fromNodeId = 2499276492;
+				fromPinId = 5;
+				toNodeId = 1963089126;
+				toPinId = 0;
+			}
+			item[88] = {
+				id = 1876247917;
+				fromNodeId = 2743416859;
+				fromPinId = 5;
+				toNodeId = 328211845;
+				toPinId = 0;
+			}
+			item[89] = {
+				id = 1085926958;
+				fromNodeId = 2423642942;
+				fromPinId = 5;
+				toNodeId = 1888855206;
+				toPinId = 0;
+			}
+			item[90] = {
+				id = 3672706772;
+				fromNodeId = 362653215;
+				fromPinId = 5;
+				toNodeId = 2632365973;
+				toPinId = 0;
+			}
+		}
+	}
+	versionNumber = 24;
+}

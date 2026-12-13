@@ -1,0 +1,23 @@
+{
+	edit = {
+		awardCondition = "UC_PERK";
+		modifiersWeapon = {
+			num = 2;
+			item[0] = {
+				type = "WMT_WEAPON_SHIELD_LOCKON_CHARGE_LOCKON_DISTANCE";
+				data = {
+					valueFloat = 35;
+				}
+				fireMode = "WEAPONFIREMODE_SECONDARY";
+			}
+			item[1] = {
+				type = "WMT_WEAPON_SHIELD_LOCKON_CHARGE_LOCKON_DISTANCE_TOLERANCE";
+				data = {
+					valueFloat = 5;
+				}
+				fireMode = "WEAPONFIREMODE_SECONDARY";
+			}
+		}
+		fireMode = "WEAPONFIREMODE_SECONDARY";
+	}
+}

@@ -1,0 +1,15 @@
+{
+	inherit = "damage/shield/throw_impact_base";
+	edit = {
+		noDeath = true;
+		allowLootDrop = false;
+		alwaysCausesPain = false;
+		applySecondaryDamageWithPrimaryDamage = false;
+		maxDamage = {
+			defaultValue = 0;
+		}
+		minDamage = {
+			defaultValue = 0;
+		}
+	}
+}

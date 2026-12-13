@@ -1,0 +1,14 @@
+{
+	edit = {
+		componentTypeInfo = "idUseableItemComponent";
+		sound_pickup = "play_pickups_1up";
+		isStatPickup = true;
+		statIncrements_pickup = {
+			num = 1;
+			item[0] = {
+				stat = "STAT_EXTRA_LIFE_ACQUIRED";
+				incrementValue = 1;
+			}
+		}
+	}
+}

@@ -1,0 +1,52 @@
+modinfo = {
+    name = "The Dark Archipelago"
+    game = "Doom The Dark Ages"
+    author = "The Dark Archipelago"
+    description = "Archipelago campaign content for Maykr Core"
+    version = "0.1.0"
+    loadPriority = 1
+    requiredVersion = 10
+}
+mapresources = {
+    "common" {
+        shared
+    }
+    "game/sp/m1_intro/m1_intro" {
+        pickups
+        khalim
+    }
+    "game/sp/m2_hebeth/m2_hebeth" {
+        pickups
+        hebeth
+    }
+}
+assets = {
+    shared {
+        "logicEntity/archipelago/receipts"
+        "logicLibrary/archipelago/receipts"
+        "damage/damage/archipelago/return"
+        "perks/perk/archipelago/charge"
+        "perks/perk/archipelago/throw"
+        "perks/perk/archipelago/saw"
+        "upgrade/upgrade/archipelago/charge"
+        "string/archipelago/header"
+        "string/archipelago/body"
+        "notification2/archipelago/message"
+    }
+    pickups {
+        "modelAsset/art/pickups/archipelago/logo"
+        "material2/art/pickups/archipelago/logo"
+        "image/art/pickups/archipelago/archipelago_logo_atlas.tga$streamed$mtlkind=albedo"
+        "image/art/pickups/archipelago/logo_e.tga$bc1srgb$streamed$mtlkind=bloommask"
+        "propItem/propitem/archipelago/sigil"
+    }
+    khalim {
+        "inventoryItem/archipelago/secret_token"
+        "propItem/propitem/archipelago/secret"
+    }
+    hebeth {
+        "propItem/propitem/archipelago/gold_medium"
+        "propItem/propitem/archipelago/gold_small"
+        "logicEntity/archipelago/leader"
+    }
+}

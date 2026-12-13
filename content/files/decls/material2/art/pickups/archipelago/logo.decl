@@ -1,0 +1,24 @@
+{
+	inherit = "template/pbr_pickup";
+	edit = {
+		RenderLayers = {
+			item[0] = {
+				parms = {
+					albedo = {
+						filePath = "art/pickups/archipelago/archipelago_logo_atlas.tga";
+					}
+					bloommaskmap = {
+						filePath = "art/pickups/archipelago/logo_e.tga";
+					}
+				}
+			}
+		}
+		Parms = {
+			multiblendalbedoscale = {
+				x = 0.15;
+			}
+			surfaceemissivescale = 2;
+			surfacefresnelemissivescale = 0.25;
+		}
+	}
+}

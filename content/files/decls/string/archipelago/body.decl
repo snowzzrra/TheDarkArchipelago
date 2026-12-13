@@ -1,0 +1,66 @@
+{
+	edit = {
+		localizations = {
+			"arabic" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"english" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"french" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"german" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"italian" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"japanese" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"korean" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"latin_spanish" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"polish" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"portuguese" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"russian" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"simplified_chinese" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"spanish" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"traditional_chinese" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+			"turkish" = {
+				num = 1;
+				item[0] = <%The Dark Archipelago%>;
+			}
+		}
+	}
+}
