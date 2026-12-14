@@ -40,6 +40,24 @@ def edit(text, changes):
     return text
 
 
+def edit_pickup(entity, component):
+    marker = re.findall(r'automapPropertiesDecl = "automapProperties/[^"]+";', entity)
+    if len(marker) != 1:
+        raise ValueError("expected one automap marker")
+    entity = replace(entity, marker[0], 'automapPropertiesDecl = "automapProperties/archipelago/pickup";')
+    entity = replace(entity, 'sendNotableItemTelemetryEvent = true;',
+                     'isStatic = false;\n\t\t\tlootStyle = "LOOT_TOUCH";\n'
+                     '\t\t\tthinkComponentDecl = "propMoveable/archipelago/pickup";')
+    for key in ("useableComponentDecl", "useableComponentDeclUltraNightmare"):
+        values = re.findall(rf'{key} = "([^"]+)";', entity)
+        if not values and key.endswith("UltraNightmare"):
+            continue
+        if len(values) != 1:
+            raise ValueError(f"expected one {key}")
+        entity = replace(entity, f'{key} = "{values[0]}";', f'{key} = "propItem/propitem/archipelago/{component}";')
+    return entity.replace("equipOnPickup = true;", "equipOnPickup = false;")
+
+
 def edit_map(text, groups):
     pickup = (CONTENT / "recipes/mapentities/pickup.render").read_text("utf-8")
     pickup = indent(pickup, "\t" * 4)
@@ -62,8 +80,10 @@ def edit_map(text, groups):
             seen.add(name)
             changes = targets[name].copy()
             model = changes.pop("pickup_model", None)
+            component = changes.pop("pickup_item", "check") if model else None
             entity = edit(match[0], changes)
             if model:
+                entity = edit_pickup(entity, component)
                 entity = replace(entity, f'\t\t\t\tmodel = "{model}";\n', pickup)
             return entity
         except ValueError as error:
@@ -119,7 +139,11 @@ def edit_quest(text, quest, events):
         if len(matches) != 1:
             raise ValueError(f"expected one purchase step {step}, found {len(matches)}")
         perks = field(matches[0], "perks")
-        updated = matches[0].replace(perks, indent(reward(event, events), "\t" * 6))
+        receipt = indent(reward(event, events), "\t" * 6)
+        # the Arsenal reads weapon rows and alternatives from the reward list
+        if ident.startswith("quest_unlockable_weapon_"):
+            receipt = perks + receipt
+        updated = matches[0].replace(perks, receipt)
         text = replace(text, matches[0], updated)
     if "mastery" in quest:
         anchor = "\t\treward = {\n"
@@ -245,7 +269,7 @@ def build(extract, packager, output, gamedir=None):
             if bad or "darkagesmod.txt" not in package.namelist():
                 raise ValueError(f"invalid package entry: {bad or 'darkagesmod.txt'}")
             manifest = package.read("darkagesmod.txt").decode("utf-8")
-            # Atlan can skip an image and still exit successfully.
+            # Atlan can skip an image and still exit successfully
             for name in re.findall(r'"(image/[^"]+)"', manifest):
                 if name not in package.namelist() or not package.read(name).startswith(b"ATIM"):
                     raise ValueError(f"Atlan failed to encode {name}. Check packager_log.txt.")

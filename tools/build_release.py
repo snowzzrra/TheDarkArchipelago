@@ -56,6 +56,9 @@ def build(version, extract, packager, maykr_build, apworld, output, gamedir=None
             for path in sorted(mod.rglob("*")):
                 if path.is_file():
                     package.write(path, Path("mods") / path.relative_to(stage))
+            package.writestr("Apply Mods.cmd", '@echo off\r\ncd /d "%~dp0" || exit /b 1\r\n'
+                                              '".\\AtlanModLoader.exe" --nolaunch\r\n')
+            package.writestr("ModLoaderSettings.txt", ":NOLAUNCH=1\r\n")
             package.writestr("winmm.dll", dll)
             package.writestr("catalog.json", catalog)
             package.writestr(f"{WORLD}.apworld", world)
