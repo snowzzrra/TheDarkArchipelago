@@ -7,7 +7,9 @@ from math import hypot
 from pathlib import Path
 from struct import pack, unpack
 
-FILES = Path(__file__).resolve().parents[1] / "content" / "files"
+ROOT = Path(__file__).resolve().parents[1]
+FILES = ROOT / "content" / "files"
+OUTPUT = ROOT / "build" / "logo"
 PICKUP = "art/pickups/archipelago"
 MATERIAL = f"{PICKUP}/logo"
 HEIGHT = 0.5
@@ -159,11 +161,11 @@ def build(obj, gamedir):
     # the highest detail stream uses key (4, 0), even with a single LOD
     entry = pack("<QQ40xII", 4, 0, len(header) + 64 + len(model), len(stream))
     atlas = (obj.parent / "archipelago_logo_atlas.png").read_bytes()
-    images = FILES / "image" / PICKUP
+    images = OUTPUT / "image" / PICKUP
     images.mkdir(parents=True, exist_ok=True)
     (images / "archipelago_logo_atlas.tga$streamed$mtlkind=albedo~FMT_BC1_SRGB~TMK_ALBEDO").write_bytes(atlas)
     (images / "logo_e.tga$bc1srgb$streamed$mtlkind=bloommask~FMT_BC1_SRGB~TMK_BLOOMMASK").write_bytes(atlas)
-    target = FILES / f"model/{MATERIAL}.lwo"
+    target = OUTPUT / f"model/{MATERIAL}.lwo"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(header + entry + model + stream)
     print(f"Built {target} ({vertices} vertices, {indices // 3} triangles)")

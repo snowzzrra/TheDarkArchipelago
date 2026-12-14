@@ -1,7 +1,7 @@
 {
 	edit = {
 		type = "idRenderModelStatic";
-		model = "art/pickups/archipelago/logo.lwo";
+		model = "models/system/box_50cm.lwo";
 		collisionSetup = {
 			type = "NONE";
 		}
