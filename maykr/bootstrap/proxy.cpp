@@ -29,7 +29,7 @@ DWORD WINAPI worker(void*) {
 }
 }
 
-// idTechLauncher and the Steam client import WinMM from the game folder too.
+// idTechLauncher and Steam also load WinMM from the game folder
 #define WINMM_PROXY(type, name, params, args, fallback) \
     __pragma(comment(linker, "/export:" #name)) \
     extern "C" type WINAPI name params { \
