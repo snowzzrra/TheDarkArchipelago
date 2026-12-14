@@ -1,6 +1,6 @@
 edit = {
 	events = {
-		num = 87;
+		num = 76;
 		item[0] = {
 			id = 4016036820;
 			name = "buy_quest_unlockable_weapon_combat_shotgun_perks_t1";
@@ -22,416 +22,361 @@ edit = {
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
 		item[4] = {
-			id = 3003541306;
-			name = "unlock_quest_unlockable_weapon_combat_shotgun_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[5] = {
 			id = 1667969921;
 			name = "done_quest_unlockable_weapon_combat_shotgun_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[6] = {
+		item[5] = {
 			id = 538844511;
 			name = "buy_quest_unlockable_weapon_super_shotgun_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[7] = {
+		item[6] = {
 			id = 3105311973;
 			name = "buy_quest_unlockable_weapon_super_shotgun_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[8] = {
+		item[7] = {
 			id = 3457186931;
 			name = "buy_quest_unlockable_weapon_super_shotgun_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[9] = {
-			id = 2292904251;
-			name = "unlock_quest_unlockable_weapon_super_shotgun_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[10] = {
+		item[8] = {
 			id = 2246622686;
 			name = "done_quest_unlockable_weapon_super_shotgun_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[11] = {
+		item[9] = {
 			id = 517640369;
 			name = "buy_quest_unlockable_weapon_rail_spike_gun_blackjack_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[12] = {
+		item[10] = {
 			id = 2278801675;
 			name = "buy_quest_unlockable_weapon_rail_spike_gun_blackjack_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[13] = {
+		item[11] = {
 			id = 4040487325;
 			name = "buy_quest_unlockable_weapon_rail_spike_gun_blackjack_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[14] = {
-			id = 164706166;
-			name = "unlock_quest_unlockable_weapon_rail_spike_gun_blackjack_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[15] = {
+		item[12] = {
 			id = 2958352877;
 			name = "done_quest_unlockable_weapon_rail_spike_gun_blackjack_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[16] = {
+		item[13] = {
 			id = 1302383486;
 			name = "buy_quest_unlockable_weapon_rail_spike_gun_harpoon_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[17] = {
+		item[14] = {
 			id = 3567884996;
 			name = "buy_quest_unlockable_weapon_rail_spike_gun_harpoon_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[18] = {
+		item[15] = {
 			id = 2746133074;
 			name = "buy_quest_unlockable_weapon_rail_spike_gun_harpoon_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[19] = {
-			id = 2233920340;
-			name = "unlock_quest_unlockable_weapon_rail_spike_gun_harpoon_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[20] = {
+		item[16] = {
 			id = 3837759452;
 			name = "done_quest_unlockable_weapon_rail_spike_gun_harpoon_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[21] = {
+		item[17] = {
 			id = 371887552;
 			name = "buy_quest_unlockable_weapon_plasma_rifle_accelerator_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[22] = {
+		item[18] = {
 			id = 2401492090;
 			name = "buy_quest_unlockable_weapon_plasma_rifle_accelerator_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[23] = {
+		item[19] = {
 			id = 4163169516;
 			name = "buy_quest_unlockable_weapon_plasma_rifle_accelerator_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[24] = {
+		item[20] = {
 			id = 1715501391;
 			name = "buy_quest_unlockable_weapon_plasma_rifle_accelerator_perks_t4";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[25] = {
-			id = 2498849595;
-			name = "unlock_quest_unlockable_weapon_plasma_rifle_accelerator_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[26] = {
+		item[21] = {
 			id = 762625440;
 			name = "done_quest_unlockable_weapon_plasma_rifle_accelerator_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[27] = {
+		item[22] = {
 			id = 3833163792;
 			name = "buy_quest_unlockable_weapon_plasma_rifle_twin_barrel_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[28] = {
+		item[23] = {
 			id = 2104500650;
 			name = "buy_quest_unlockable_weapon_plasma_rifle_twin_barrel_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[29] = {
+		item[24] = {
 			id = 175575356;
 			name = "buy_quest_unlockable_weapon_plasma_rifle_twin_barrel_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[30] = {
+		item[25] = {
 			id = 2484307103;
 			name = "buy_quest_unlockable_weapon_plasma_rifle_twin_barrel_perks_t4";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[31] = {
-			id = 2769089896;
-			name = "unlock_quest_unlockable_weapon_plasma_rifle_twin_barrel_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[32] = {
+		item[26] = {
 			id = 478749683;
 			name = "done_quest_unlockable_weapon_plasma_rifle_twin_barrel_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[33] = {
+		item[27] = {
 			id = 1149942488;
 			name = "buy_quest_unlockable_weapon_skullcrusher_choke_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[34] = {
+		item[28] = {
 			id = 3716410210;
 			name = "buy_quest_unlockable_weapon_skullcrusher_choke_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[35] = {
+		item[29] = {
 			id = 2860833780;
 			name = "buy_quest_unlockable_weapon_skullcrusher_choke_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[36] = {
-			id = 2780578557;
-			name = "unlock_quest_unlockable_weapon_skullcrusher_choke_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[37] = {
+		item[30] = {
 			id = 1392167476;
 			name = "done_quest_unlockable_weapon_skullcrusher_choke_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[38] = {
+		item[31] = {
 			id = 691122167;
 			name = "buy_quest_unlockable_weapon_skullcrusher_pulverizer_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[39] = {
+		item[32] = {
 			id = 2956525133;
 			name = "buy_quest_unlockable_weapon_skullcrusher_pulverizer_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[40] = {
+		item[33] = {
 			id = 3342847707;
 			name = "buy_quest_unlockable_weapon_skullcrusher_pulverizer_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[41] = {
-			id = 1628819698;
-			name = "unlock_quest_unlockable_weapon_skullcrusher_pulverizer_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[42] = {
+		item[34] = {
 			id = 2182562436;
 			name = "done_quest_unlockable_weapon_skullcrusher_pulverizer_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[43] = {
+		item[35] = {
 			id = 873294676;
 			name = "buy_quest_unlockable_weapon_launcher_rocket_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[44] = {
+		item[36] = {
 			id = 2902735598;
 			name = "buy_quest_unlockable_weapon_launcher_rocket_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[45] = {
+		item[37] = {
 			id = 3657632376;
 			name = "buy_quest_unlockable_weapon_launcher_rocket_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[46] = {
-			id = 3791809435;
-			name = "unlock_quest_unlockable_weapon_launcher_rocket_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[47] = {
+		item[38] = {
 			id = 3194055883;
 			name = "done_quest_unlockable_weapon_launcher_rocket_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[48] = {
+		item[39] = {
 			id = 283193776;
 			name = "buy_quest_unlockable_weapon_launcher_grenade_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[49] = {
+		item[40] = {
 			id = 2313707530;
 			name = "buy_quest_unlockable_weapon_launcher_grenade_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[50] = {
+		item[41] = {
 			id = 4277096604;
 			name = "buy_quest_unlockable_weapon_launcher_grenade_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[51] = {
-			id = 3223916186;
-			name = "unlock_quest_unlockable_weapon_launcher_grenade_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[52] = {
+		item[42] = {
 			id = 2870885481;
 			name = "done_quest_unlockable_weapon_launcher_grenade_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[53] = {
+		item[43] = {
 			id = 2976066850;
 			name = "buy_quest_unlockable_weapon_reanimator_striker_perks_t1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[54] = {
+		item[44] = {
 			id = 678067352;
 			name = "buy_quest_unlockable_weapon_reanimator_striker_perks_t2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[55] = {
+		item[45] = {
 			id = 1600998414;
 			name = "buy_quest_unlockable_weapon_reanimator_striker_perks_t3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[56] = {
-			id = 1139797930;
-			name = "unlock_quest_unlockable_weapon_reanimator_striker_mastery";
-			flags = "BROADCAST SYSTEM_INITIALIZED";
-		}
-		item[57] = {
+		item[46] = {
 			id = 3031000931;
 			name = "done_quest_unlockable_weapon_reanimator_striker_mastery";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[58] = {
+		item[47] = {
 			id = 2612918638;
 			name = "buy_quest_unlockable_shield_parry_shockwave_large";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[59] = {
+		item[48] = {
 			id = 4250113655;
 			name = "buy_quest_unlockable_shield_throw_break_energy_shield";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[60] = {
+		item[49] = {
 			id = 2236506633;
 			name = "buy_quest_unlockable_shield_throw_fodder_width";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[61] = {
+		item[50] = {
 			id = 4134689699;
 			name = "buy_quest_unlockable_shield_block_recharge_speed";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[62] = {
+		item[51] = {
 			id = 3122510649;
 			name = "buy_quest_unlockable_shield_throw_flesh_shield_boost";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[63] = {
+		item[52] = {
 			id = 4255572612;
 			name = "buy_quest_unlockable_shield_saw_increase_duration";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[64] = {
+		item[53] = {
 			id = 1233422641;
 			name = "buy_quest_unlockable_shield_rune_ground_fissure_distance";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[65] = {
+		item[54] = {
 			id = 1904448011;
 			name = "buy_quest_unlockable_shield_rune_ground_fissure_loot";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[66] = {
+		item[55] = {
 			id = 3482844748;
 			name = "buy_quest_unlockable_shield_rune_ground_fissure_number";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[67] = {
+		item[56] = {
 			id = 924627916;
 			name = "buy_quest_unlockable_shield_rune_holy_swarm_damage_1";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[68] = {
+		item[57] = {
 			id = 2920669814;
 			name = "buy_quest_unlockable_shield_rune_holy_swarm_damage_2";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[69] = {
+		item[58] = {
 			id = 3641889504;
 			name = "buy_quest_unlockable_shield_rune_holy_swarm_damage_3";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[70] = {
+		item[59] = {
 			id = 2289054558;
 			name = "buy_quest_unlockable_shield_rune_auto_cannon_duration";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[71] = {
+		item[60] = {
 			id = 3864694996;
 			name = "buy_quest_unlockable_shield_rune_auto_cannon_mitigation";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[72] = {
+		item[61] = {
 			id = 2318891055;
 			name = "buy_quest_unlockable_shield_rune_auto_cannon_firerate";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[73] = {
+		item[62] = {
 			id = 4235854058;
 			name = "buy_quest_unlockable_shield_rune_heaven_splitter_duration";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[74] = {
+		item[63] = {
 			id = 1041020921;
 			name = "buy_quest_unlockable_shield_rune_heaven_splitter_radius";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[75] = {
+		item[64] = {
 			id = 561450624;
 			name = "buy_quest_unlockable_shield_rune_heaven_splitter_shock";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[76] = {
+		item[65] = {
 			id = 921669651;
 			name = "buy_quest_unlockable_slayer_gauntlet_combo_damage";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[77] = {
+		item[66] = {
 			id = 3276624937;
 			name = "buy_quest_unlockable_slayer_gauntlet_parry_two_pips";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[78] = {
+		item[67] = {
 			id = 2185416379;
 			name = "buy_quest_unlockable_slayer_gauntlet_shock";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[79] = {
+		item[68] = {
 			id = 269729273;
 			name = "buy_quest_unlockable_slayer_gauntlet_additional_hit";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[80] = {
+		item[69] = {
 			id = 4198442090;
 			name = "buy_quest_unlockable_slayer_flail_cooldown_reduction";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[81] = {
+		item[70] = {
 			id = 1520116821;
 			name = "buy_quest_unlockable_slayer_flail_burn";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[82] = {
+		item[71] = {
 			id = 2364222008;
 			name = "buy_quest_unlockable_slayer_flail_break_armor";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[83] = {
+		item[72] = {
 			id = 1081966821;
 			name = "buy_quest_unlockable_slayer_flail_aoe_burn";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[84] = {
+		item[73] = {
 			id = 2571021443;
 			name = "buy_quest_unlockable_slayer_mace_execution_health";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[85] = {
+		item[74] = {
 			id = 3524512060;
 			name = "buy_quest_unlockable_slayer_mace_aoe_damage";
 			flags = "BROADCAST SYSTEM_INITIALIZED";
 		}
-		item[86] = {
+		item[75] = {
 			id = 634923697;
 			name = "buy_quest_unlockable_slayer_mace_riposte";
 			flags = "BROADCAST SYSTEM_INITIALIZED";

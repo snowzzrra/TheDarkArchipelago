@@ -1,5 +1,5 @@
 [graph]
-remove_links = [4202983248, 3820179846, 3547420794, 1737756101, 4152422147]
+remove_links = [4202983248, 3820179846, 3547420794, 1737756101, 4152422147, 1667729387]
 redirect = [
     [2824214779, 1105272612, 3, 985721919, 0, 3289564319, 0],
     [4244829490, 158326190, 3, 1816347431, 0, 3529749675, 0],
@@ -9,7 +9,6 @@ redirect = [
     [3636418640, 41070215, 1, 949108622, 0, 528679402, 0],
     [1132451079, 4166544106, 1, 3880528932, 0, 218820369, 0],
     [804423059, 1364921866, 1, 3880528932, 0, 2483273387, 0],
-    [1667729387, 3559738389, 3, 3405274049, 0, 1909935445, 0],
     [683360113, 2904040494, 1, 949108622, 0, 2257211472, 0],
     [1096680376, 2819666778, 1, 949108622, 0, 372592065, 0],
     [174358809, 685283101, 1, 949108622, 0, 4052574406, 0],
@@ -20,6 +19,7 @@ redirect = [
     [1476500935, 763932260, 1, 2075303716, 0, 3529749675, 0],
 ]
 nodes = [
+    [3391659211, 9240, 'EntityOnPickUp', 's1_facility_v2_gold_target_melee_gold_large_melee_475136550'],
     [1909935445, 9240, 'ExecuteConsoleCommand', 'tda_check s1_facility_v2_gold_target_melee_gold_large_melee_475136550'],
     [2483273387, 9480, 'ExecuteConsoleCommand', 'tda_check objective_pickup_gold_gold_medium_1'],
     [218820369, 9720, 'ExecuteConsoleCommand', 'tda_check objective_pickup_gold_gold_medium_2'],
@@ -32,7 +32,7 @@ nodes = [
     [1630698839, 11400, 'ExecuteConsoleCommand', 'tda_check objective_pickup_gold_gold_small_8'],
     [372592065, 11640, 'ExecuteConsoleCommand', 'tda_check objective_pickup_gold_gold_small_9'],
     [3497497154, 11880, 'ExecuteConsoleCommand', 'tda_check objective_pickup_gold_gold_small_10'],
-    [2245414039, 12120, 'EntityOnActivated', 's1_facility_v2_gold_target_melee_gold_large_melee_986148819'],
+    [2245414039, 12120, 'EntityOnPickUp', 's1_facility_v2_gold_target_melee_gold_large_melee_986148819'],
     [801630179, 12120, 'ExecuteConsoleCommand', 'tda_check s1_facility_v2_gold_target_melee_gold_large_melee_986148819'],
     [3829047936, 12360, 'EntityOnPickUp', 's1_facility_v2_gold_pickup_gold_gold_medium_19'],
     [1968781726, 12360, 'ExecuteConsoleCommand', 'tda_check s1_facility_v2_gold_pickup_gold_gold_medium_19'],
@@ -140,7 +140,8 @@ nodes = [
     [3216759942, 24600, 'ExecuteConsoleCommand', 'tda_check tutorial4_target_relay_got_shield_throw'],
 ]
 links = [
-    [1463189607, 2245414039, 3, 801630179, 0],
+    [1667729387, 3391659211, 1, 1909935445, 0],
+    [1463189607, 2245414039, 1, 801630179, 0],
     [1918541080, 3829047936, 1, 1968781726, 0],
     [602602811, 1604906194, 1, 3469440972, 0],
     [45145943, 682613828, 1, 3117172570, 0],

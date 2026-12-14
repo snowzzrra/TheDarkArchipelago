@@ -1,4 +1,0 @@
-replace = [
-    ['lockonDistance = 35;', 'lockonDistance = 0.1;'],
-    ['lockonDistanceTolerance = 5;', 'lockonDistanceTolerance = 0.01;'],
-]

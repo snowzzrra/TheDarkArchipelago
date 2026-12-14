@@ -1,9 +1,3 @@
-replace = [
-    ['id = 160151181;', '''
-id = 160151181;
-				comments = "debug only: forceLevelTransition";'''],
-]
-
 [graph]
 remove_links = [4204636302, 359104097, 3681569320]
 redirect = [

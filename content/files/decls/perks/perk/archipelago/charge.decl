@@ -3,9 +3,5 @@
 		item = "weapon/slayer/shield";
 		descriptionFlags = "PKF_GENERIC";
 		forceActivate = true;
-		upgrades = {
-			num = 1;
-			item[0] = "upgrade/archipelago/charge";
-		}
 	}
 }

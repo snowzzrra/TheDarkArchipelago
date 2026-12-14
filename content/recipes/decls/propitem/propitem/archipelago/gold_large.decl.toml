@@ -1,0 +1,9 @@
+source = 'decls/propitem/propitem/gold/gold_large.decl'
+replace = [
+    ['''currencyStat = "STAT_PLAYER_CURRENCY_GOLD";
+				count = 20;''', '''currencyStat = "STAT_ACQUIRED_GOLD_PICKUP_LARGE";
+				count = 1;'''],
+    ['count = 20;', 'count = 50;', 2],
+    ['''		isIndomEnergyPickup = true;
+''', ''],
+]

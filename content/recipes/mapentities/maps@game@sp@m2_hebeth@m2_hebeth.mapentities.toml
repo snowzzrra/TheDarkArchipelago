@@ -48,14 +48,11 @@ entities = [
     's1_facility_v2_gold_pickup_gold_gold_small_223',
 ]
 pickup_model = 'art/pickups/currency/currency_gold_bar.idasset'
+pickup_item = 'gold_small'
 replace = [
-    ['propItem/propitem/gold/gold_small', 'propItem/propitem/archipelago/gold_small'],
     ['''
 				emissiveScale = 0.500000;
 ''', ''],
-    ['spawnPosition = {', '''
-thinkComponentDecl = "propCoopRotateBob/bob_rotate";
-			spawnPosition = {'''],
 ]
 drop = ['logicFXList']
 
@@ -71,16 +68,93 @@ entities = [
     's1_facility_v2_gold_pickup_gold_gold_medium_33',
 ]
 pickup_model = 'art/pickups/currency/currency_gold_bars.idasset'
+pickup_item = 'gold_medium'
 replace = [
-    ['propItem/propitem/gold/gold_medium', 'propItem/propitem/archipelago/gold_medium'],
     ['''
 				emissiveScale = 0.500000;
 ''', ''],
-    ['spawnPosition = {', '''
-thinkComponentDecl = "propCoopRotateBob/bob_rotate";
-			spawnPosition = {'''],
 ]
 drop = ['logicFXList', 'scale']
+
+[[group]]
+entities = [
+    's1_facility_v2_gold_target_melee_gold_large_melee_475136550',
+    's1_facility_v2_gold_target_melee_gold_large_melee_986148819',
+]
+pickup_model = 'art/pickups/currency/currency_gold_chest.idasset'
+pickup_item = 'gold_large'
+replace = [
+    ['entityDef/target/melee', 'entityDef/pickup/gold/gold_medium'],
+    ['idTarget_Melee', 'idProp'],
+    ['''requireExactSource = "DAMAGESRC_MELEE";
+			takesDamageFromDamageTypes = "DAMAGETYPE_DASH";
+			targetingDecl = "targeting/target_aiproxy";''', '''displayPickupMessage = false;
+			sendNotableItemTelemetryEvent = true;
+			useableComponentDecl = "propItem/propitem/gold/gold_large";
+			difficultyScaleType = "DST_PICKUP";'''],
+    ['''clipModelInfo = {
+				type = "CLIPMODEL_BOX";
+				centerBounds = true;
+				size = {
+					x = 3.600000;
+					y = 2.000000;
+					z = 2.000000;
+				}
+				clipMask = "CONTENTS_SHOTCLIP CONTENTS_PROJECTILE CONTENTS_PLAYER";''', '''clipModelInfo = {
+				clipMask = "";
+			}
+			triggerBodyInfo "idTriggerBodyData" {
+				clipModelInfo = {
+					type = "CLIPMODEL_BOX";
+					centerBounds = true;
+					size = {
+						x = 3.600000;
+						y = 2.000000;
+						z = 2.000000;
+					}
+					clipMask = "CONTENTS_PLAYER";
+				}'''],
+]
+
+[[group]]
+entities = [
+    's1_facility_v2_gold_info_logic_gold_large_melee_475136550',
+    's1_facility_v2_gold_info_logic_gold_large_melee_986148819',
+]
+replace = [
+    ['entityDef/info/logic', 'entityDef/info/null'],
+    ['idLogicEntity', 'idInfo'],
+]
+drop = ['logic']
+
+[[group]]
+entities = [
+    's1_facility_v2_gold_func_dynamic_crack_glow_475136550',
+    's1_facility_v2_gold_func_dynamic_crack_glow_986148819',
+]
+replace = [
+    ['entityDef/func/dynamic', 'entityDef/info/null'],
+    ['idDynamicEntity', 'idInfo'],
+]
+drop = ['renderModelInfo', 'clipModelInfo', 'dormancy']
+
+[[group]]
+entities = [
+    's1_facility_v2_gold_func_fx_logic_1_475136550',
+    's1_facility_v2_gold_func_fx_logic_1_986148819',
+]
+replace = [
+    ['entityDef/func/fx_logic', 'entityDef/info/null'],
+    ['idEntityLogicFX', 'idInfo'],
+]
+drop = ['logicFXList', 'dormancy']
+
+[[group]]
+entities = [
+    's1_facility_v2_gold_sound_soundentity_1_475136550',
+    's1_facility_v2_gold_sound_soundentity_1_986148819',
+]
+replace = [['startWhenSpawned = true;', 'startWhenSpawned = false;']]
 
 [[group]]
 entities = [
@@ -88,16 +162,15 @@ entities = [
     's1_facility_v2_gold_pickup_collectible_weapon_skins_railspike_blackjack_skin_b_1',
 ]
 pickup_model = 'art/pickups/collectible/question_mark.idasset'
-replace = [
-    ['spawnPosition = {', '''
-thinkComponentDecl = "propCoopRotateBob/bob_rotate";
-			spawnPosition = {'''],
-]
 drop = ['logicFXList', 'materialRemap']
 
 [[group]]
 entities = ['s1_facility_v2_gold_pickup_collectible_codex_1']
 pickup_model = 'art/pickups/codex/codex_a.idasset'
+replace = [
+    ['''			thinkComponentDecl = "propCoopRotateBob/bob_rotate";
+''', ''],
+]
 
 [[group]]
 entities = [
@@ -107,9 +180,10 @@ entities = [
 ]
 pickup_model = 'art/pickups/health/health_extra_life.lwo'
 replace = [
-    ['propExtraLife/sp_extra_life_1', 'propItem/propitem/archipelago/sigil'],
-    ['propHealth/slayer/armor_max', 'propItem/propitem/archipelago/sigil'],
-    ['updateFX = true;', 'thinkComponentDecl = "propCoopRotateBob/bob_rotate";'],
+    ['''			physicsAttributes = "propAttribs/lootdrop/health";
+''', ''],
+    ['''			updateFX = true;
+''', ''],
 ]
 drop = ['logicFXList', 'materialRemap']
 
@@ -120,4 +194,15 @@ entities = [
 ]
 replace = [
     ['logicEntity/game/ai_scripts/leader', 'logicEntity/archipelago/leader', 2],
+]
+
+[[group]]
+entities = ['tutorial4_trigger_trigger_drop_item_pod']
+replace = [
+    ['clipModelInfo = {', '''
+targets = {
+				num = 1;
+				item[0] = "tutorial4_target_relay_launch_1939825087";
+			}
+			clipModelInfo = {'''],
 ]

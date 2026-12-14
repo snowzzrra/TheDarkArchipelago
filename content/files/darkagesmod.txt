@@ -13,7 +13,6 @@ mapresources = {
     }
     "game/sp/m1_intro/m1_intro" {
         pickups
-        khalim
     }
     "game/sp/m2_hebeth/m2_hebeth" {
         pickups
@@ -28,23 +27,19 @@ assets = {
         "perks/perk/archipelago/charge"
         "perks/perk/archipelago/throw"
         "perks/perk/archipelago/saw"
-        "upgrade/upgrade/archipelago/charge"
-        "string/archipelago/header"
-        "string/archipelago/body"
-        "notification2/archipelago/message"
     }
     pickups {
+        "automapProperties/archipelago/pickup"
         "modelAsset/art/pickups/archipelago/logo"
         "material2/art/pickups/archipelago/logo"
+        "model/art/pickups/archipelago/logo.lwo"
         "image/art/pickups/archipelago/archipelago_logo_atlas.tga$streamed$mtlkind=albedo"
         "image/art/pickups/archipelago/logo_e.tga$bc1srgb$streamed$mtlkind=bloommask"
-        "propItem/propitem/archipelago/sigil"
-    }
-    khalim {
-        "inventoryItem/archipelago/secret_token"
-        "propItem/propitem/archipelago/secret"
+        "propItem/propitem/archipelago/check"
+        "propMoveable/archipelago/pickup"
     }
     hebeth {
+        "propItem/propitem/archipelago/gold_large"
         "propItem/propitem/archipelago/gold_medium"
         "propItem/propitem/archipelago/gold_small"
         "logicEntity/archipelago/leader"

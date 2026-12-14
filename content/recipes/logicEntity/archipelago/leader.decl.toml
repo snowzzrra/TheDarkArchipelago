@@ -5,7 +5,7 @@ replace = [
 
 [graph]
 redirect = [
-    [1970635585, 2902907974, 724551627, 3672931699, 0, 2964755316, 0],
+    [430008493, 3331650934, 5, 2145978671, 0, 2964755316, 0],
 ]
 nodes = [
     [2964755316, 9000, 'ExecuteConsoleCommand', 'tda_check s3c_atlan_church_exterior_combat_combat_encounter_manager_goredeck_leader'],
