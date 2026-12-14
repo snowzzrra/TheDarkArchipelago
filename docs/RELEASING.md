@@ -35,6 +35,8 @@ mod and writes the package to `build/release/`.
 ```
 DOOM-The-Dark-Ages-Archipelago-<version>.zip
   mods/TheDarkArchipelago/
+  Apply Mods.cmd
+  ModLoaderSettings.txt
   winmm.dll
   catalog.json
   doom_the_dark_ages.apworld
