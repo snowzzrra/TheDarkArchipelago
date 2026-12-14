@@ -1,0 +1,15 @@
+{
+	inherit = "base/base";
+	edit = {
+		model = {
+			object = {
+				header = "archipelago/item";
+				colorFamily = "keycard_secret";
+				colorVariant = "UI_COLOR_VARIANT_BASE";
+				displayTime = 3000;
+			}
+		}
+		type = "ui/elements/notification_big";
+		screen = "NOTIFICATION_SCREEN_HUD";
+	}
+}

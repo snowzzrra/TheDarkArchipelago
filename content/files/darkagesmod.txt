@@ -21,6 +21,8 @@ mapresources = {
 }
 assets = {
     shared {
+        "string/archipelago/item"
+        "notification2/archipelago/item"
         "logicEntity/archipelago/receipts"
         "logicLibrary/archipelago/receipts"
         "damage/damage/archipelago/return"
@@ -32,7 +34,6 @@ assets = {
         "automapProperties/archipelago/pickup"
         "modelAsset/art/pickups/archipelago/logo"
         "material2/art/pickups/archipelago/logo"
-        "model/art/pickups/archipelago/logo.lwo"
         "image/art/pickups/archipelago/archipelago_logo_atlas.tga$streamed$mtlkind=albedo"
         "image/art/pickups/archipelago/logo_e.tga$bc1srgb$streamed$mtlkind=bloommask"
         "propItem/propitem/archipelago/check"
