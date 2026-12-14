@@ -4,6 +4,7 @@
 #include <MinHook.h>
 #include <intrin.h>
 #include <algorithm>
+#include <cstring>
 #include <format>
 #include <fstream>
 #include <thread>
@@ -28,8 +29,15 @@ void log_line(std::string_view message) noexcept {
 
 namespace {
 using namespace std::chrono_literals;
+using Localized = Ptr (*)(Ptr, Ptr, Ptr, int);
+using Tutorials = bool (*)(Ptr);
 using Pump = void (*)(Ptr, Ptr);
 using Node = void (*)(Ptr, Ptr, Ptr);
+using Descriptor = Ptr (*)(Ptr);
+using Pickup = bool (*)(Ptr, Ptr, bool);
+using RewardUser = void (*)(Ptr, Ptr, Ptr, bool);
+using Purchase = bool (*)(Ptr);
+using ChargeTarget = bool (*)(Ptr, Ptr, Ptr);
 using Revive = bool (*)(Ptr, Ptr, bool);
 using Overlay = void (*)(Ptr);
 using NewGame = void (*)(Ptr, Ptr, int, bool);
@@ -54,13 +62,24 @@ uint64_t steam_account() {
 struct Event {
     Frame origin;
     std::string command;
+    int spent;
 };
 
 struct Bridge {
     Runtime runtime{executable().parent_path() / "catalog.json"};
     Game engine{runtime.catalog};
+    Localized localized;
+    Tutorials tutorials;
+    Descriptor settings_view;
+    std::atomic_bool playing_ap = false;
     Pump original;
     Node execute;
+    Descriptor find_graph, load_graph;
+    Pickup pick_up;
+    RewardUser reward_user;
+    Purchase purchase;
+    ChargeTarget charge_target;
+    std::atomic<Ptr> environment_only = nullptr;
     Revive can_revive;
     Overlay overlay;
     NewGame new_game;
@@ -78,6 +97,10 @@ struct Bridge {
     uint64_t account = 0;
     int previous_state = 0;
 
+    bool disable_tutorials() const {
+        return !runtime.stopped && (runtime.connected || playing_ap);
+    }
+
     Campaign* selected(const std::string& save) const {
         auto c = runtime.campaign.get();
         if (runtime.stopped || !c || !c->ready || save.empty()) return nullptr;
@@ -94,11 +117,14 @@ struct Bridge {
         return true;
     }
 
-    void enqueue(std::string command, Ptr source) {
+    void enqueue(std::string command, Ptr source, std::string_view via, int spent = 0) {
         std::scoped_lock guard(mutex);
-        if (!frame.chapter || frame.save.empty() || (source && source != map)) return;
+        const bool valid = frame.chapter && !frame.save.empty() && (!source || source == map);
+        log_line(std::format("Received via {}: {} (chapter {}, save {}, {}).", via, command,
+                             frame.chapter, frame.save, valid ? "queued" : "wrong map or save"));
+        if (!valid) return;
         if (events.size() >= 1024) throw std::runtime_error("Too many pending console events.");
-        events.push_back({frame, std::move(command)});
+        events.push_back({frame, std::move(command), spent});
     }
 
     void update() {
@@ -106,7 +132,10 @@ struct Bridge {
         {
             std::scoped_lock guard(mutex);
             if (current.save != frame.save) engine.clear_notification();
-            if (map != engine.map || current.save != frame.save) previous_state = 0;
+            if (map != engine.map || current.save != frame.save) {
+                previous_state = 0;
+                environment_only = nullptr;
+            }
             map = engine.map;
             frame = current;
         }
@@ -114,10 +143,12 @@ struct Bridge {
         if (!guard) return;
         auto c = runtime.campaign.get();
         if (!c || !c->ready || runtime.stopped) {
-            engine.set_tutorials_disabled(false);
+            playing_ap = false;
+            engine.set_tutorials_disabled(disable_tutorials());
             return;
         }
-        engine.set_tutorials_disabled(selected(current.save) != nullptr);
+        playing_ap = current.chapter && selected(current.save);
+        engine.set_tutorials_disabled(disable_tutorials());
         std::deque<Event> batch;
         {
             std::scoped_lock lock(mutex);
@@ -125,11 +156,26 @@ struct Bridge {
         }
         bool exit = false;
         for (const auto& event : batch) {
-            if (!selected(event.origin.save)) continue;
-            if (event.command == "tda_exit") {
+            if (!selected(event.origin.save)) {
+                log_line("Ignored command for an unselected save: " + event.command);
+                continue;
+            }
+            if (event.command == "noclip") {
+                if (current.playing && current.player == event.origin.player && current.save == event.origin.save &&
+                    current.chapter == event.origin.chapter) engine.toggle_noclip();
+            } else if (event.command == "tda_exit") {
                 exit = current.save == event.origin.save && current.chapter == event.origin.chapter &&
                     (c->progress.finishing.contains(current.chapter) || c->progress.finished.contains(current.chapter));
-            } else c->signal(event.origin, event.command);
+            } else {
+                c->signal(event.origin, event.command, event.spent);
+                auto check = runtime.catalog.checks.find({
+                    event.command.starts_with("tda_check ") ? event.origin.chapter : 0, event.command});
+                if (check != runtime.catalog.checks.end()) {
+                    const Id id = check->second;
+                    log_line(std::format("Check {}: {}.", id, c->progress.local.contains(id)
+                        ? (c->progress.pending.contains(id) ? "pending" : "confirmed") : "rejected"));
+                } else if (event.command.starts_with("tda_check ")) log_line("Unknown pickup for this chapter.");
+            }
         }
         if (current.save == c->progress.save && !current.save.empty()) {
             auto& pending = c->progress.finishing;
@@ -141,7 +187,12 @@ struct Bridge {
                 previous_state != 6 && previous_state != 7) c->died();
         }
         previous_state = engine.player_state;
+        const bool linking = c->progress.save.empty();
         c->tick(current, engine);
+        if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
+        environment_only = current.player && selected(current.save) && current.chapter &&
+            runtime.catalog.chapters.at(current.chapter).slayer && !c->owns("Shield Charge")
+            ? reinterpret_cast<Ptr>(current.player) : nullptr;
         guard.unlock();
         if (exit) engine.exit_level();
     }
@@ -157,19 +208,27 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
     try {
         const auto save = b.engine.selected_save();
         Ptr selected = nullptr;
-        if (!b.runtime.stopped && !b.engine.occupied(menu)) {
+        std::string reason;
+        {
             std::scoped_lock guard(b.runtime.mutex);
             auto c = b.runtime.campaign.get();
-            if (c && c->ready && c->progress.save.empty() && c->can_bind(save)) {
+            if (b.runtime.stopped) reason = "Check maykr.log and reconnect to Archipelago.";
+            else if (!c || !c->ready) reason = "Wait for Archipelago to connect before starting a campaign.";
+            else if (save.empty()) reason = "Select an empty campaign slot before starting New Game.";
+            else {
                 selected = b.engine.launch_option(c->room.options.at("starting_chapters").front());
-                if (selected) c->reserve(save);
+                if (!selected) reason = "Cannot find the starting chapter. Check the installed mod and catalog.";
+                else if (!c->reserve(save, b.engine.occupied(menu))) {
+                    selected = nullptr;
+                    reason = save + " contains a save outside this room. Choose an empty slot.";
+                }
             }
         }
-        if (selected) {
-            b.engine.set_tutorials_disabled(true);
-            return b.new_game(menu, selected, difficulty, extra);
-        }
-        b.engine.notify("Wait for Archipelago and select a new, unreserved campaign save.");
+        if (!selected) return b.engine.notify(reason);
+        log_line("New Game reserved " + save + ".");
+        b.engine.clear_notification();
+        b.engine.set_tutorials_disabled(true);
+        b.new_game(menu, selected, difficulty, extra);
     } catch (...) { b.runtime.fail("Cannot start the selected campaign."); }
 }
 
@@ -181,11 +240,16 @@ void resume(Ptr menu, int type) {
         const int chapter = b.engine.saved_chapter();
         {
             std::scoped_lock guard(b.runtime.mutex);
-            auto c = b.selected(save);
-            if (!c || !c->accessible(chapter)) {
-                b.engine.notify("Select an unlocked chapter on the linked Archipelago save.");
-                return;
+            auto c = b.runtime.campaign.get();
+            if (b.runtime.stopped || !c || !c->ready)
+                return b.engine.notify("Connect to Archipelago before continuing.");
+            if (!c->selected(save)) {
+                if (!c->reserved_save().empty())
+                    return b.engine.notify("Choose Continue on " + c->reserved_save() + " for this room.");
+                return b.engine.notify("Start a new game in an empty campaign slot.");
             }
+            if (!c->accessible(chapter))
+                return b.engine.notify("Select an unlocked chapter on the linked Archipelago save.");
         }
         b.engine.set_tutorials_disabled(true);
         b.resume(menu, type);
@@ -272,8 +336,17 @@ void command(const Args* args, Ptr source) {
             if (i) text += ' ';
             text += args->values[i];
         }
-        bridge->enqueue(std::move(text), source);
+        if (!_stricmp(text.c_str(), "noclip")) text = "noclip";
+        bridge->enqueue(std::move(text), source, "console");
     } catch (...) { bridge->runtime.fail("Cannot queue a console command."); }
+}
+
+Ptr find_graph(Ptr decls) {
+    return Game::compile_graph(decls) ? nullptr : bridge->find_graph(decls);
+}
+
+Ptr load_graph(Ptr decls) {
+    return Game::compile_graph(decls) ? nullptr : bridge->load_graph(decls);
 }
 
 void node(Ptr first, Ptr second, Ptr context) {
@@ -281,12 +354,120 @@ void node(Ptr first, Ptr second, Ptr context) {
     if (!b.runtime.stopped) {
         try {
             auto text = b.engine.fixed_command(context);
-            if (text.starts_with("tda_check ") || text.starts_with("tda_buy ") ||
-                text.starts_with("tda_mastery ") || text == "tda_finish" || text == "tda_exit")
-                b.enqueue(std::move(text), nullptr);
+            if (text.starts_with("tda_check ") ||
+                text.starts_with("tda_mastery ") || text == "tda_finish" || text == "tda_exit") {
+                b.enqueue(std::move(text), nullptr, "logic");
+                return;
+            }
         } catch (...) { b.runtime.fail("Cannot read the logic event."); }
     }
     b.execute(first, second, context);
+}
+
+void reward_user(Ptr system, Ptr quest, Ptr reward, bool notify) {
+    auto& b = *bridge;
+    std::string command;
+    if (_ReturnAddress() == b.engine.purchase_return) {
+        try { command = b.engine.purchase_command(quest, reward); }
+        catch (...) { b.runtime.fail("Cannot identify the Shrine purchase."); }
+    }
+    if (command.empty()) return b.reward_user(system, quest, reward, notify);
+
+    // keep the decl intact for the Arsenal and omit perks only from this payout
+    alignas(16) unsigned char payment[0xe0];
+    std::memcpy(payment, reward, sizeof(payment));
+    std::memset(payment + 0x08, 0, 0x18);
+    b.reward_user(system, quest, payment, notify);
+}
+
+bool purchase(Ptr request) {
+    auto& b = *bridge;
+    if (!request || b.runtime.stopped) return b.purchase(request);
+    std::string command;
+    const Price* price = nullptr;
+    Ptr actor = nullptr;
+    int before = -1;
+    try {
+        command = b.engine.identify_purchase(request, actor);
+        if (!command.empty()) {
+            const auto id = b.runtime.catalog.checks.at({0, command});
+            price = &b.runtime.catalog.prices.at(id);
+            before = b.engine.wallet(actor, *price);
+        }
+    } catch (...) {
+        b.runtime.fail("Cannot read the Shrine price.");
+        return false;
+    }
+    if (price && before < price->amount) {
+        log_line(std::format("Shrine refused {}. Balance {}, cost {}.", command, before, price->amount));
+        return false;
+    }
+    const bool paid = b.purchase(request);
+    if (!paid || !price) return paid;
+    try {
+        const int after = b.engine.wallet(actor, *price);
+        log_line(std::format("Shrine {} -{}: {} -> {}.", price->stat, price->amount, before, after));
+        if (after == before - price->amount) b.enqueue(std::move(command), nullptr, "shrine", before - after);
+        else log_line("Shrine debit mismatch. Check withheld.");
+    } catch (...) { b.runtime.fail("Cannot verify the Shrine payment."); }
+    return paid;
+}
+
+bool pickup(Ptr prop, Ptr actor, bool feedback) {
+    auto& b = *bridge;
+    Ptr map = nullptr;
+    std::string text;
+    try {
+        if (!b.runtime.stopped) {
+            std::scoped_lock guard(b.mutex);
+            map = b.map;
+            // the prop can be removed during pickup
+            if (map && b.frame.player == reinterpret_cast<uintptr_t>(actor))
+                text = b.engine.pickup_command(prop, b.frame.chapter);
+        }
+    } catch (...) { b.runtime.fail("Cannot identify the pickup."); }
+    const bool collected = b.pick_up(prop, actor, feedback);
+    if (collected && !text.empty()) {
+        try { b.enqueue(std::move(text), map, "pickup"); }
+        catch (...) { b.runtime.fail("Cannot queue the pickup."); }
+    }
+    return collected;
+}
+
+bool charge_target(Ptr filter, Ptr target, Ptr actor) {
+    auto& b = *bridge;
+    if (!b.charge_target(filter, target, actor)) return false;
+    return b.runtime.stopped || b.environment_only != actor || !b.engine.targets_ai(target, actor);
+}
+
+Ptr settings_view(Ptr dataset) {
+    auto& b = *bridge;
+    auto view = b.settings_view(dataset);
+    b.engine.show_tutorial_option(dataset, view, b.disable_tutorials());
+    return view;
+}
+
+bool tutorials(Ptr settings) {
+    return !bridge->disable_tutorials() && bridge->tutorials(settings);
+}
+
+Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
+    auto& b = *bridge;
+    auto result = b.localized(decl, text, language, variant);
+    if (!b.playing_ap || b.runtime.stopped || !decl) return result;
+    const char* path = *reinterpret_cast<const char**>(decl + 8);
+    if (!path) return result;
+    try {
+        const auto& names = b.runtime.catalog.scout_strings;
+        auto match = names.find(path);
+        if (match == names.end()) return result;
+        auto labels = b.runtime.scouts.load();
+        if (labels) {
+            auto label = labels->find(match->second);
+            if (label != labels->end()) b.engine.append_scout(result, label->second);
+        }
+    } catch (...) { log_line("Cannot format a scout label."); }
+    return result;
 }
 
 void overlay(Ptr canvas) {
@@ -330,8 +511,17 @@ void install(Bridge& b) {
             throw std::runtime_error(std::format("Cannot prepare hook {} ({}).", name, MH_StatusToString(result)));
         log_line(std::format("Hook {} queued.", name));
     };
+    hook("settingsView", b.engine.settings_view, settings_view, b.settings_view);
+    hook("tutorialOption", b.engine.tutorials_enabled, tutorials, b.tutorials);
+    hook("localized", b.engine.localized, localized, b.localized);
     hook("pump", b.engine.pump, pump, b.original);
     hook("logic", b.engine.logic, node, b.execute);
+    hook("findGraph", b.engine.find_graph, find_graph, b.find_graph);
+    hook("loadGraph", b.engine.load_graph, load_graph, b.load_graph);
+    hook("pickup", b.engine.pickup, pickup, b.pick_up);
+    hook("reward", b.engine.reward_user, reward_user, b.reward_user);
+    hook("purchase", b.engine.purchase, purchase, b.purchase);
+    hook("chargeTarget", b.engine.charge_target, charge_target, b.charge_target);
     hook("canRevive", b.engine.can_revive, revive, b.can_revive);
     hook("overlay", b.engine.overlay, overlay, b.overlay);
     hook("newGame", b.engine.new_game, new_game, b.new_game);

@@ -12,7 +12,13 @@ struct Args {
 class Game final : public Engine {
 public:
     explicit Game(const Catalog& catalog);
-    Ptr pump, logic, can_revive;
+    Ptr pump, logic, pickup, charge_target, can_revive, reward_user, purchase_return;
+    Ptr purchase;
+    Ptr find_graph, load_graph, tutorials_enabled, localized, settings_view;
+    void show_tutorial_option(Ptr dataset, Ptr view, bool disabled);
+    void append_scout(Ptr text, const std::string& reward) const;
+    void toggle_noclip();
+    static bool compile_graph(Ptr decls);
     Ptr overlay, overlay_return;
     Ptr new_game, new_game_return, resume, chapter_button, end_button, map_change, lookup;
     Ptr replay_return, replay_fallback, inventory;
@@ -29,10 +35,17 @@ public:
     bool accepts(Ptr system) const;
     void register_commands(Ptr system, Command handler);
     std::string fixed_command(Ptr context) const;
+    std::string pickup_command(Ptr prop, int chapter) const;
+    std::string purchase_command(Ptr quest, Ptr reward) const;
+    std::string identify_purchase(Ptr request, Ptr& actor) const;
+    int wallet(Ptr actor, const Price& price) const;
+    bool targets_ai(Ptr target, Ptr actor) const;
     Frame frame();
     bool completed(const std::string& quest) const override;
     void notify(const std::string& message) override;
+    void announce(const std::string& message) override;
     Result apply(const Action& action) override;
+    bool restore(const Action& action) override;
     bool death(bool hardcore) override;
     int player_state = 0;
     Ptr map = nullptr;
@@ -42,16 +55,19 @@ private:
     std::atomic<Ptr> remote_death = nullptr;
     std::atomic<uint64_t> deadline = 0;
     Ptr quest_list() const;
-    Ptr commands, dispatch, user_system, local_user, active_slot, difficulty;
+    Ptr commands, dispatch, user_system, local_user, active_slot, save_system, noclip, intern;
     Ptr menu_system, details, can_continue, launch_type, inventory_type, tutorials;
-    Ptr tutorial_setting = nullptr;
+    Ptr tutorial_setting = nullptr, settings_type;
+    std::atomic<Ptr> hidden_tutorials = nullptr;
     int saved_tutorials = 0;
     Ptr give, perk_type, find_decl, owns_perk, add_perk, activate_perk;
-    Ptr stat_id, balance, credit, quest_system, unlock, life_item, add_life;
-    Ptr console_print, node_enabled, pin_index, pin_value;
+    Ptr stat_id, balance, credit, quest_system, unlock, life_item, add_life, difficulty;
+    Ptr purchase_step, quest_player;
+    Ptr console_print, is_ai, pin_index, pin_value;
     Ptr draw_string;
     std::mutex display;
-    std::string banner;
+    void show(const std::string& message, bool transient);
+    std::string banner, last_notice;
     Clock::time_point visible_until{};
 };
 

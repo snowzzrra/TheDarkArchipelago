@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <list>
 #include <random>
@@ -37,11 +38,15 @@ public:
     }
 };
 
-std::string notification(const APClient& ap, const NetworkItem& scout) {
-    const auto name = (scout.flags & APClient::FLAG_TRAP) ? "Mystery Item" :
-        ap.get_item_name(scout.item, ap.get_player_game(scout.player));
-    if (scout.player == ap.get_player_number()) return "FOUND YOUR " + name;
-    return "SENT " + name + " TO " + ap.get_player_alias(scout.player);
+std::string display_name(std::string text) {
+    for (char& c : text)
+        if (static_cast<unsigned char>(c) < 32 || std::strchr("%^<>{}[]$", c)) c = ' ';
+    return text;
+}
+
+std::string item_name(const APClient& ap, const NetworkItem& scout) {
+    return (scout.flags & APClient::FLAG_TRAP) ? "Mystery Item" :
+        display_name(ap.get_item_name(scout.item, ap.get_player_game(scout.player)));
 }
 }
 
@@ -55,12 +60,12 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     std::random_device rand;
     const auto uuid = std::to_string(rand()) + "-" + std::to_string(rand());
     APClient ap(uuid, game, config.server, ca, &cache);
-    bool connected = false, syncing = false, synced = false, goal_sent = false;
+    bool synced = false, verified = false, goal_sent = false;
     bool subscribe = false, dirty = false;
     std::map<Id, NetworkItem> placements;
     std::set<Id> sent;
     std::map<std::string, double> deaths;
-    Clock::time_point retry{};
+    Clock::time_point retry{}, sync_deadline{};
     auto guarded = [this](auto fn) {
         return [this, fn](const auto& arg) {
             if (stopped) return;
@@ -72,11 +77,13 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     ap.set_receive_own_locations(true);
     ap.set_socket_error_handler([&](const std::string&) { log("Connection failed. Retrying the same transport."); });
     auto disconnected = [&] {
-        connected = syncing = synced = goal_sent = subscribe = false;
+        connected = false;
+        synced = goal_sent = subscribe = false;
         sent.clear();
         placements.clear();
         std::scoped_lock guard(mutex);
         if (campaign) {
+            campaign->ready = verified;
             campaign->incoming = {};
             campaign->outgoing = false;
         }
@@ -112,10 +119,11 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             campaign->incoming = {};
             campaign->outgoing = false;
         }
-        connected = syncing = true;
+        connected = true;
         synced = false;
         log("Slot connected. Syncing campaign history.");
         ap.Sync();
+        sync_deadline = Clock::now() + 10s;
     }));
     ap.set_items_received_handler(guarded([&](const std::list<NetworkItem>& batch) {
         if (!connected) return;
@@ -131,24 +139,28 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             else campaign->reconcile(index, items, ap.get_checked_locations());
         }
         if (gap) {
+            if (synced) {
+                ap.Sync();
+                sync_deadline = Clock::now() + 10s;
+            }
             synced = false;
-            if (!syncing) ap.Sync();
-            syncing = true;
             return;
         }
         if (!synced) {
             std::list<Id> ids(campaign->locations.begin(), campaign->locations.end());
             ap.LocationScouts(ids, 0);
-            ap.StatusUpdate(APClient::ClientStatus::PLAYING);
+            if (!goal_sent) ap.StatusUpdate(APClient::ClientStatus::PLAYING);
             log("Connected. Campaign history verified.");
         }
-        synced = true;
-        syncing = false;
+        verified = synced = true;
     }));
     ap.set_location_checked_handler(guarded([&](const auto&) {
         if (!synced) return;
         std::scoped_lock guard(mutex);
-        campaign->acknowledge(ap.get_checked_locations());
+        const auto& checked = ap.get_checked_locations();
+        for (Id id : campaign->progress.pending)
+            if (checked.contains(id)) log("Server confirmed check " + std::to_string(id) + ".");
+        campaign->acknowledge(checked);
     }));
     ap.set_location_info_handler(guarded([&](const std::list<NetworkItem>& scouts) {
         if (!connected) return;
@@ -176,6 +188,10 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
 
     auto update = [&] {
         ap.poll();
+        if (connected && !synced && !stopped && Clock::now() >= sync_deadline) {
+            ap.Sync();
+            sync_deadline = Clock::now() + 10s;
+        }
         if (synced && !stopped && ap.get_state() == APClient::State::SLOT_CONNECTED) {
             const auto now = Clock::now();
             std::list<Id> pending;
@@ -184,14 +200,24 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 std::scoped_lock guard(mutex);
                 auto& state = *campaign;
                 if (dirty && ap.is_data_package_valid()) {
-                    for (const auto& [id, scout] : placements) state.scouts[id] = notification(ap, scout);
+                    auto labels = std::make_shared<Scouts>();
+                    for (const auto& [id, scout] : placements)
+                        labels->emplace(id, item_name(ap, scout) + " (" + display_name(ap.get_player_alias(scout.player)) + ")");
+                    scouts = labels;
+                    log("Scouted " + std::to_string(labels->size()) + " locations.");
                     dirty = false;
                 }
-                std::erase_if(state.waiting, [&](Id id) {
-                    if (!state.scouts.contains(id)) return false;
-                    state.messages.push_back(state.scouts.at(id));
-                    return true;
-                });
+                if (!state.confirmed.empty() && ap.is_data_package_valid()) {
+                    std::erase_if(state.confirmed, [&](Id id) {
+                        auto match = placements.find(id);
+                        if (match == placements.end()) return false;
+                        const auto& scout = match->second;
+                        if (scout.player != state.room.player)
+                            state.notices.push_back("SENT " + item_name(ap, scout) + " TO " +
+                                                    display_name(ap.get_player_alias(scout.player)));
+                        return true;
+                    });
+                }
                 if (now >= retry) {
                     retry = now + 10s;
                     sent.clear();
@@ -201,8 +227,15 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 link = state.link;
                 died = std::exchange(state.outgoing, false);
             }
-            if (!pending.empty()) ap.LocationChecks(pending);
-            if (goal && !goal_sent) goal_sent = ap.StatusUpdate(APClient::ClientStatus::GOAL);
+            if (!pending.empty()) {
+                const bool sent_checks = ap.LocationChecks(pending);
+                for (Id id : pending)
+                    log(std::string(sent_checks ? "Sent check " : "Deferred check ") + std::to_string(id) + ".");
+            }
+            if (goal && !goal_sent) {
+                goal_sent = ap.StatusUpdate(APClient::ClientStatus::GOAL);
+                if (goal_sent) log("Sent GOAL to Archipelago.");
+            }
             if (died && subscribe)
                 ap.Bounce({{"time", ap.get_server_time()}, {"source", config.slot}}, {}, {}, {"DeathLink"});
             if (subscribe != link) {
