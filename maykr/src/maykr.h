@@ -38,8 +38,12 @@ struct Item {
     std::string name, family;
     std::vector<Action> actions;
     std::vector<std::string> needs;
-    int chapter = 0;
+    int chapter = 0, tiers = 0;
     bool starter = false;
+};
+struct Price {
+    std::string stat;
+    int amount;
 };
 using Counts = std::map<std::string, int>;
 struct Mission {
@@ -55,12 +59,15 @@ struct Chapter {
     std::string completion, checkpoint;
     std::map<Id, Counts> physical;
     std::vector<Mission> missions;
+    std::set<std::string> pickups;
 };
 struct Catalog {
     explicit Catalog(const fs::path& file);
     int chapter(std::string map) const;
     std::set<Id> locations(const Json& slot) const;
     std::map<Id, Item> items;
+    std::map<Id, Price> prices;
+    std::map<std::string, Id, std::less<>> scout_strings;
     std::map<int, Chapter> chapters;
     std::map<std::pair<int, std::string>, Id> checks;
 };
@@ -93,14 +100,16 @@ struct Progress {
 struct Frame {
     std::string save;
     int chapter = 0;
-    bool playing = false, death_link = false;
+    bool playing = false;
     uintptr_t player = 0;
-    static bool normal_difficulty(int mode) { return mode >= 0 && mode <= 3; }
+    int difficulty = 0;
 };
 enum class Result { applied, retry, uncertain };
 struct Engine {
     virtual Result apply(const Action& action) = 0;
+    virtual bool restore(const Action&) { return true; }
     virtual void notify(const std::string& message) = 0;
+    virtual void announce(const std::string& message) { notify(message); }
     virtual bool death(bool hardcore) = 0;
     virtual bool completed(const std::string&) const { return false; }
     virtual ~Engine() = default;
@@ -118,38 +127,39 @@ public:
     bool ready = false;
     bool link = false, outgoing = false;
     Clock::time_point incoming{};
-    std::deque<std::string> messages;
-    std::map<Id, std::string> scouts;
-    std::set<Id> waiting;
     std::set<Id> reported;
+    std::set<Id> confirmed;
+    std::deque<std::string> notices;
     void reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked);
     void acknowledge(const std::set<Id>& checked);
-    void signal(const Frame& frame, const std::string& command);
+    void signal(const Frame& frame, const std::string& command, int spent = 0);
     void finish(int chapter);
     void tick(const Frame& frame, Engine& engine);
     void died();
     bool goal() const;
     bool accessible(int number) const;
+    bool owns(const std::string& name) const;
     int destination() const;
-    bool can_bind(const std::string& native) const;
-    void reserve(const std::string& native);
+    const std::string& reserved_save() const { return reservation; }
+    bool reserve(const std::string& native, bool occupied);
     bool selected(const std::string& native) const { return !native.empty() && native == reservation; }
 private:
     fs::path file, account;
     std::string reservation;
     void* lock = nullptr;
     std::string last_prompt;
-    std::set<size_t> announce;
     uintptr_t last_player = 0;
     int last_chapter = 0;
     bool restore = true;
-    Clock::time_point suppress_until{}, next_message{}, next_try{}, next_mission{};
+    Clock::time_point suppress_until{}, next_try{}, next_mission{}, next_notice{};
     void save() const;
     fs::path reservation_path(const std::string& native) const;
-    void bind(const std::string& native);
+    bool owns_save(const std::string& native) const;
+    void confirm(const Frame& frame);
+    Action delivery(size_t index, size_t step) const;
+    bool restore_inventory(int chapter, Engine& engine) const;
     void record(Id id);
     void missions(const Chapter& chapter, Engine& engine);
-    bool owns(const std::string& name) const;
     bool applied(size_t index) const;
     void complete(size_t index);
     void deliver(int chapter, Engine& engine);
@@ -160,7 +170,9 @@ struct Runtime {
     Catalog catalog;
     std::mutex mutex;
     std::unique_ptr<Campaign> campaign;
-    std::atomic_bool stopped = false;
+    using Scouts = std::map<Id, std::string>;
+    std::atomic<std::shared_ptr<const Scouts>> scouts;
+    std::atomic_bool stopped = false, connected = false;
     std::function<void(const std::string&)> log;
     void run(const Connection& config, const fs::path& account, const std::string& ca = {});
     void fail(const std::string& message);

@@ -37,8 +37,12 @@ Item decode(const Json& entry) {
         else if (field == "sawParms") add(Action::activate, "perk/archipelago/saw");
         else if (field.empty() && key.starts_with("perk/")) add(Action::activate, key);
         else throw std::runtime_error("Unsupported shield ability.");
-    } else if (item.family == "essence") add(Action::activate, key);
-    else if (item.family == "rune") add(Action::perk, key);
+    } else if (item.family == "essence") {
+        item.tiers = entry.at("tiers");
+        for (const auto& perk : entry.at("perks"))
+            add(Action::activate, "perk/slayer/essence/" + perk.get<std::string>() + "_capacity_");
+        if (item.tiers < 1 || item.actions.empty()) throw std::runtime_error("Missing essence tiers.");
+    } else if (item.family == "rune") add(Action::perk, key);
     else if (item.family == "secret_key") add(Action::give, key);
     else if (item.family == "life_sigil") add(Action::sigil, key);
     else if (item.family == "ammo") add(Action::ammo, key);
@@ -61,14 +65,23 @@ Catalog::Catalog(const fs::path& file) {
         if (!ok) throw std::runtime_error("Duplicate catalog item.");
         return pos->second;
     };
+    auto preview = [&](const Json& data) {
+        if (!data.contains("scout")) return;
+        for (const auto& key : data.at("scout"))
+            if (!scout_strings.emplace(key.get<std::string>(), data.at("id").get<Id>()).second)
+                throw std::runtime_error("Ambiguous reward text.");
+    };
     auto check = [&](int chapter, const std::string& command, const Json& data) {
         if (!checks.emplace(std::make_pair(chapter, command), data.at("id").get<Id>()).second)
             throw std::runtime_error("Ambiguous location command.");
     };
     for (const auto& entry : campaign->at("items")) item(entry);
-    for (const auto& currency : campaign->at("currencies"))
+    std::map<std::string, std::string> wallets;
+    for (const auto& currency : campaign->at("currencies")) {
+        wallets.emplace(currency.at("name"), currency.at("stat"));
         for (const auto& pack : currency.at("packs"))
             item(pack).actions.push_back({Action::currency, currency.at("stat"), pack.at("amount")});
+    }
 
     for (const auto& chapter : campaign->at("chapters")) {
         int n = chapter.at("number");
@@ -81,11 +94,14 @@ Catalog::Catalog(const fs::path& file) {
         auto& source = chapters.at(n);
         for (const auto& loc : chapter.at("locations")) {
             if (loc.at("category") == "Mission Challenge") {
+                preview(loc);
                 source.missions.push_back({loc.at("id"), loc.at("quest"), loc.value("collect", Counts{})});
                 continue;
             }
             if (loc.contains("physical")) source.physical.emplace(loc.at("id").get<Id>(), loc.at("physical").get<Counts>());
-            check(n, "tda_check " + loc.at("entity").get<std::string>(), loc);
+            const auto entity = loc.at("entity").get<std::string>();
+            if (loc.value("event", "") == "EntityOnPickUp") source.pickups.insert(entity);
+            check(n, "tda_check " + entity, loc);
         }
     }
     for (const auto& tree : campaign->at("shop")) {
@@ -93,13 +109,16 @@ Catalog::Catalog(const fs::path& file) {
         for (const auto& level : tree.at("levels")) {
             const auto quest = level.value("quest", tree.value("quest", ""));
             if (quest.empty()) throw std::runtime_error("Missing Shrine quest.");
+            preview(level);
             check(0, "tda_buy " + quest + " " + level.at("step").get<std::string>(), level);
+            prices.emplace(level.at("id"), Price{wallets.at(level.at("currency")), level.at("cost")});
             upgrade = &item(level.at("upgrade"));
             upgrade->needs.push_back(tree.at("base"));
         }
         if (tree.contains("mastery") && upgrade) {
             const auto& mastery = tree.at("mastery");
             const auto name = mastery.at("quest").get<std::string>();
+            preview(mastery);
             check(0, "tda_mastery " + name, mastery);
             upgrade->actions.push_back({Action::unlock, name});
         }

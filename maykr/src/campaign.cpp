@@ -41,7 +41,10 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
             for (const auto& [index, step] : progress.steps)
                 if (applied(index) || step >= catalog.items.at(progress.history.at(index).item).actions.size())
                     throw std::runtime_error("Invalid delivery step.");
-            if (!progress.save.empty()) bind(progress.save);
+            if (!progress.save.empty()) {
+                if (owns_save(progress.save)) reservation = progress.save;
+                else progress.save.clear();
+            }
         } else {
             if (fs::exists(directory / "campaign.json.tmp"))
                 throw std::runtime_error("Incomplete first campaign write. Inspect the temporary file.");
@@ -50,8 +53,7 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
         if (progress.save.empty()) {
             for (char digit = '0'; digit <= '9'; ++digit) {
                 const auto name = std::string("AUTOSAVE") + digit;
-                const auto path = reservation_path(name);
-                if (fs::exists(path) && Json::parse(std::ifstream(path), nullptr, false) == identity(room)) {
+                if (owns_save(name)) {
                     if (!reservation.empty()) throw std::runtime_error("Multiple saves reserved for this campaign.");
                     reservation = name;
                 }
@@ -71,41 +73,39 @@ void Campaign::save() const {
 }
 
 fs::path Campaign::reservation_path(const std::string& native) const {
+    if (native.size() != 9 || !native.starts_with("AUTOSAVE") || native.back() < '0' || native.back() > '9')
+        throw std::runtime_error("Invalid native save name.");
     return account / ("save-" + component(native) + ".json");
 }
 
-bool Campaign::can_bind(const std::string& native) const {
-    if (native.empty()) return false;
-    if (!reservation.empty() && !selected(native)) return false;
-    if (!progress.save.empty() && progress.save != native) return false;
+bool Campaign::owns_save(const std::string& native) const {
     if (native == "simulation") return true;
     const auto path = reservation_path(native);
-    if (!fs::exists(path)) return progress.save.empty() && reservation.empty();
-    return Json::parse(std::ifstream(path)) == identity(room);
+    return fs::exists(path) && Json::parse(std::ifstream(path), nullptr, false) == identity(room);
 }
 
-void Campaign::reserve(const std::string& native) {
-    if (!can_bind(native)) throw std::runtime_error("Missing or conflicting native save reservation.");
-    if (native != "simulation") {
-        const auto path = reservation_path(native);
-        if (!fs::exists(path)) store(path, identity(room));
-    }
+bool Campaign::reserve(const std::string& native, bool occupied) {
+    if (occupied) return selected(native) && owns_save(native);
+    if (native != "simulation") store(reservation_path(native), identity(room));
+    if (!reservation.empty() && !selected(native) && reservation != "simulation" && owns_save(reservation))
+        fs::remove(reservation_path(reservation));
+    progress.save.clear();
     reservation = native;
+    restore = true;
+    return true;
 }
 
-void Campaign::bind(const std::string& native) {
-    reserve(native);
-    if (progress.save.empty()) {
-        progress.save = native;
-        save();
-        messages.emplace_back("Campaign save linked.");
-    }
+void Campaign::confirm(const Frame& frame) {
+    if (!ready || !progress.save.empty() || !selected(frame.save) || !accessible(frame.chapter)) return;
+    progress.save = frame.save;
+    save();
 }
 
 void Campaign::acknowledge(const std::set<Id>& checked) {
     if (!std::ranges::includes(locations, checked)) throw std::runtime_error("Unknown server location.");
     reported = checked;
     const auto before = progress.pending;
+    std::ranges::set_intersection(before, checked, std::inserter(confirmed, confirmed.end()));
     progress.pending.clear();
     std::ranges::set_difference(progress.local, checked, std::inserter(progress.pending, progress.pending.end()));
     if (before != progress.pending) save();
@@ -128,14 +128,15 @@ void Campaign::reconcile(size_t first, const std::vector<Receipt>& items, const 
     }
     const auto old = history.size();
     for (size_t i = old; i < first + items.size(); ++i) {
-        const auto& item = items[i - first];
-        history.push_back(item);
-        if ((ready || old > 0) && item.location != -2 && !(item.player == room.player && item.location > 0))
-            announce.insert(i);
+        const auto& receipt = items[i - first];
+        history.push_back(receipt);
+        if (receipt.location == -2) continue;
+        const auto& name = catalog.items.at(receipt.item).name;
+        notices.push_back(receipt.player == room.player && receipt.location > 0
+            ? "FOUND YOUR " + name : name + " RECEIVED");
     }
     if (old != history.size()) save();
     acknowledge(checked);
-    if (!ready) waiting.insert(progress.pending.begin(), progress.pending.end());
     ready = true;
 }
 
@@ -177,15 +178,15 @@ void Campaign::finish(int chapter) {
     if (!progress.finishing.erase(chapter)) return;
     progress.finished.insert(chapter);
     save();
+    if (chapter == room.options.at("chapters").back()) {
+        notices.push_front("VICTORY - Campaign complete!");
+        next_notice = {};
+    }
 }
 
-void Campaign::signal(const Frame& frame, const std::string& command) {
+void Campaign::signal(const Frame& frame, const std::string& command, int spent) {
     if (!ready || !frame.chapter || frame.save.empty()) return;
-    if (progress.save.empty() && selected(frame.save) && frame.playing &&
-        command == "tda_bind " + frame.save && accessible(frame.chapter)) {
-        bind(frame.save);
-        return;
-    }
+    confirm(frame);
     if (frame.save != progress.save || !accessible(frame.chapter)) return;
     if (progress.uncertain >= 0) {
         const auto prefix = "tda_recover " + std::to_string(progress.uncertain) + " ";
@@ -202,9 +203,11 @@ void Campaign::signal(const Frame& frame, const std::string& command) {
         return;
     }
     const auto& chapter = catalog.chapters.at(frame.chapter);
-    if (!chapter.slayer || (command.starts_with("tda_buy ") && !chapter.shrine)) return;
+    if (!chapter.slayer) return;
     auto source = catalog.checks.find({command.starts_with("tda_check ") ? frame.chapter : 0, command});
     if (source == catalog.checks.end() || !locations.contains(source->second)) return;
+    auto price = catalog.prices.find(source->second);
+    if (price != catalog.prices.end() && (!chapter.shrine || spent != price->second.amount)) return;
     record(source->second);
 }
 
@@ -212,7 +215,6 @@ void Campaign::record(Id id) {
     if (!progress.local.insert(id).second) return;
     if (!reported.contains(id)) {
         progress.pending.insert(id);
-        waiting.insert(id);
     }
     save();
 }
@@ -237,13 +239,47 @@ void Campaign::complete(size_t index) {
     progress.steps.erase(index);
     progress.delivered.insert(index);
     while (progress.delivered.erase(progress.next)) ++progress.next;
-    if (announce.erase(index)) messages.emplace_back(((receipt.flags & 4) ? "Mystery Item" : item.name) + " RECEIVED");
+}
+
+Action Campaign::delivery(size_t index, size_t step) const {
+    const auto& history = progress.history;
+    const Id id = history.at(index).item;
+    const auto& item = catalog.items.at(id);
+    auto action = item.actions.at(step);
+    if (item.tiers) {
+        const auto tier = 1 + std::count_if(history.begin(), history.begin() + index,
+            [id](const Receipt& r) { return r.item == id; });
+        action.key += std::to_string(std::min<int>(item.tiers, static_cast<int>(tier)));
+    }
+    return action;
+}
+
+bool Campaign::restore_inventory(int chapter, Engine& engine) const {
+    bool restored = true;
+    for (size_t i = 0; i < progress.history.size(); ++i) {
+        const auto& item = catalog.items.at(progress.history[i].item);
+        if (item.chapter && item.chapter != chapter) continue;
+        size_t count = item.actions.size();
+        if (!applied(i)) {
+            auto steps = progress.steps.find(i);
+            if (steps == progress.steps.end()) continue;
+            count = steps->second;
+        }
+        for (size_t step = 0; step < count; ++step) {
+            auto action = delivery(i, step);
+            // a checkpoint can predate the unlock, but spent items must stay spent
+            if (action.kind == Action::currency || action.kind == Action::sigil ||
+                action.kind == Action::ammo || action.key.starts_with("ammo/")) continue;
+            if (!engine.restore(action)) restored = false;
+        }
+    }
+    return restored;
 }
 
 void Campaign::deliver(int chapter, Engine& engine) {
     auto apply = [&](size_t i) {
-        const auto& item = catalog.items.at(progress.history[i].item);
-        const auto& action = item.actions.at(progress.steps[i]);
+        progress.steps.try_emplace(i, 0);
+        const auto action = delivery(i, progress.steps.at(i));
         // a crash after the effect needs a save check before we can retry it
         progress.uncertain = static_cast<int>(i);
         save();
@@ -285,6 +321,7 @@ void Campaign::deliver(int chapter, Engine& engine) {
 }
 
 void Campaign::died() {
+    restore = true;
     if (link && Clock::now() >= suppress_until) outgoing = true;
     suppress_until = {};
     link = false;
@@ -292,6 +329,7 @@ void Campaign::died() {
 
 void Campaign::tick(const Frame& frame, Engine& engine) {
     const auto now = Clock::now();
+    confirm(frame);
     const bool bound = !frame.save.empty() && frame.save == progress.save;
     if (!bound || last_chapter != frame.chapter || last_player != frame.player) {
         last_chapter = frame.chapter;
@@ -308,26 +346,30 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     };
     if (!bound) {
         if (!frame.playing || !frame.chapter) return;
-        if (progress.save.empty() && can_bind(frame.save))
-            prompt("Use a dedicated AP save only. To link this save, enter tda_bind " + frame.save);
-        else if (progress.save.empty()) prompt("This save belongs to another campaign.");
-        else prompt("Different save. Load " + progress.save + " to play this campaign.");
+        if (reservation.empty()) prompt("Start a new game in an empty campaign slot.");
+        else prompt("Load " + reservation + " to play this campaign.");
         return;
     }
     if (progress.uncertain >= 0) {
         const auto i = progress.uncertain;
         const auto& item = catalog.items.at(progress.history.at(i).item);
-        prompt("Check " + item.name + " (" + item.actions.at(progress.steps.at(i)).key +
+        prompt("Check " + item.name + " (" + delivery(i, progress.steps.at(i)).key +
                "). Enter tda_recover " + std::to_string(i) + " applied or tda_recover " + std::to_string(i) + " retry.");
         return;
     }
     last_prompt.clear();
+    if ((frame.playing || goal()) && !notices.empty() && now >= next_notice) {
+        engine.announce(notices.front());
+        notices.pop_front();
+        next_notice = now + std::chrono::seconds(3);
+    }
     if (!frame.playing || !accessible(frame.chapter) || !catalog.chapters.at(frame.chapter).slayer) {
         incoming = {};
         deliver(0, engine);
         return;
     }
-    link = frame.death_link && room.options.at("death_link").get<bool>();
+    link = frame.difficulty >= 0 && frame.difficulty <= 3 && room.options.at("death_link").get<bool>();
+    if (!link) incoming = {};
     const auto& chapter = catalog.chapters.at(frame.chapter);
     if (!chapter.missions.empty() && now >= next_mission) {
         missions(chapter, engine);
@@ -339,22 +381,10 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
             suppress_until = now + std::chrono::seconds(8);
         return;
     }
-    if (!messages.empty() && now >= next_message) {
-        engine.notify(messages.front());
-        messages.pop_front();
-        next_message = now + std::chrono::seconds(2);
-    }
     if (now < next_try) return;
     if (restore) {
-        restore = false;
-        for (const auto& [id, item] : catalog.items) {
-            if (item.actions.empty() || (item.actions.front().kind != Action::block &&
-                !(item.family == "secret_key" && item.chapter == frame.chapter)) || !owns(item.name)) continue;
-            if (engine.apply(item.actions.front()) != Result::applied) {
-                restore = true;
-                next_try = now + std::chrono::seconds(2);
-            }
-        }
+        restore = !restore_inventory(frame.chapter, engine);
+        if (restore) next_try = now + std::chrono::seconds(2);
     }
     deliver(frame.chapter, engine);
 }
