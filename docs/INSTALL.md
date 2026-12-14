@@ -8,8 +8,12 @@ mod's release ZIP. Close the game before installing.
 
 1. Double-click `doom_the_dark_ages.apworld` to add the game to Archipelago.
 2. Extract the Atlan Mod Loader into the game folder (the one with `DOOMTheDarkAges.exe`).
-3. Copy `mods`, `winmm.dll` and `catalog.json` from this release into the same folder.
-4. Run `AtlanModLoader.exe`.
+3. Copy `mods`, `winmm.dll`, `catalog.json`, `Apply Mods.cmd` and `ModLoaderSettings.txt`
+   into the game folder. When updating, replace the entire `mods/TheDarkArchipelago`
+   folder. If you have your own Atlan Mod Manager settings, keep them and set
+   `:NOLAUNCH=1` in `ModLoaderSettings.txt`.
+4. Run `Apply Mods.cmd` from the game folder. It passes `--nolaunch` to the Loader
+   so you can connect to your room before starting the game.
 
 On Linux, also set the game's Steam launch options to `WINEDLLOVERRIDES="winmm=n,b" %command%`.
 
@@ -20,12 +24,20 @@ On Linux, also set the game's Steam launch options to `WINEDLLOVERRIDES="winmm=n
 3. Follow the prompts for your room password (if needed) and slot name.
 4. Once connected, type `/launch` in chat to start the game through Steam.
    Leave the client open for chat and hints.
+5. Choose **New Game** in an empty campaign slot. Maykr links it to your room
+   automatically. Choose any difficulty and adjust the modifiers you like.
+6. On later visits, connect to the same room and choose **Continue** on that save.
 
-Each room has its own progress, apart from your normal campaigns.
+Keep a separate save for each active room and leave your regular campaigns alone.
+Deleting a save in the game frees that slot for **New Game** in any room.
+Maykr keeps each room's Archipelago progress separately. It cannot restore a
+deleted game save.
 
 ## Uninstall
 
-Delete `mods/TheDarkArchipelago`, `winmm.dll` and `catalog.json`, then verify the game files in Steam.
+Remove `mods/TheDarkArchipelago`, `winmm.dll`, `catalog.json` and `Apply Mods.cmd`.
+Remove `ModLoaderSettings.txt` if you copied it from the release.
+Restore your Atlan settings and verify the game files in Steam.
 
 ## Problems
 

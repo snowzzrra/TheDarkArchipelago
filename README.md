@@ -8,8 +8,8 @@
 ## 1. What gets randomized
 
 Play DOOM: The Dark Ages in an [Archipelago](https://archipelago.gg/) multiworld.
-Gold, rubies, wraithstones, life sigils, secrets, Sentinel Shrine purchases and
-mastery challenges give items to players across the room; their discoveries can
+Gold, life sigils, secrets, Sentinel Shrine purchases and
+mastery challenges give items to players across the room. Their discoveries can
 send weapons, shield abilities, upgrades and currency back to you. You can also
 generate a solo room.
 
@@ -23,7 +23,8 @@ You need a Steam copy of DOOM: The Dark Ages, the
 DOOM: The Dark Ages Archipelago release.
 
 1. Install `doom_the_dark_ages.apworld` in Archipelago and generate your room.
-2. Install the Atlan Mod Loader, then copy the release's mod, `winmm.dll` and `catalog.json` into the game.
+2. Install the Atlan Mod Loader. Copy `mods`, `winmm.dll`, `catalog.json`,
+   `ModLoaderSettings.txt` and `Apply Mods.cmd` into the game folder. Run `Apply Mods.cmd`.
 3. Open **DOOM The Dark Ages Client** from the Archipelago Launcher. Connect to your
    slot and type `/launch` in chat to start the game through Steam.
 
@@ -43,13 +44,14 @@ currencies and DeathLink.
 
 | Option | Default | Summary | Values |
 |---|---|---|---|
+| Logic Difficulty | Standard | Set the equipment expected for Hebeth. | Expert, Standard, Relaxed |
 | Chapter Order | Random Order | Choose how you unlock chapters. | Linear; Chapter Access; Random Order |
 | Chapter Count | All | Choose how many chapters you play. The last one is your goal. | 2–all |
 | Starting Chapters | 1 | Choose how many chapters are open at the start with Chapter Access. | 1–3 |
 | Goal Chapter as Item | Off | Unlock your goal chapter by finding its Access item. | Off; On |
-| DeathLink | Off | When you die, everyone dies. And the opposite is also true. | Off; On |
+| DeathLink | Off | Share deaths with other DeathLink players on regular difficulties. | Off, On |
 | DeathLink Mode | Soft | Soft lets a life sigil save you from a DeathLink. Hardcore does not. | Soft; Hardcore |
-| Start Inventory from Pool | none | Start with these items and don't place them in the world. | per-item values |
+| Start Inventory | none | Start with items deducted from the pool. | per-item values |
 
 ## 3. Installation
 

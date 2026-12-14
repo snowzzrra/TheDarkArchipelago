@@ -34,8 +34,8 @@ Atlan Resource Extractor, pointing `input_folder` to your game install and
    After the server accepts the slot, it writes a five-minute request to
    `%LOCALAPPDATA%\TheDarkArchipelago\connection.json`. The `/launch` command refreshes
    the request and starts the game through Steam. The client stays open for chat and hints.
-3. The mod replaces checks in the maps with console commands: `tda_check`, `tda_buy`,
-   `tda_mastery` and `tda_finish`.
+3. The mod marks pickups, Shrine steps, mastery challenges and chapter exits.
+   Maykr verifies the payment for each Shrine step and the completion quest for each exit.
 4. The `winmm.dll` proxy forwards multimedia calls for the launcher, Steam and the game.
    Only the game consumes the request. Maykr checks the build and requires one match
    for each signature before installing hooks. It registers the commands, connects with
@@ -47,10 +47,20 @@ Checks made offline wait there and are sent on reconnect.
 
 ### How a check works in the game
 
-A pickup in the map keeps its event but loses its reward. Its event runs
-`tda_check <entity>`. Maykr looks the entity up in `catalog.json`, finds the location ID
-and sends it. When the item comes back (from you or anyone), Maykr gives it in the game
-and saves the item index, so it never gives the same item twice.
+A pickup runs `tda_check <entity>` without granting its usual reward. Maykr asks the
+game to compile the edited graphs and also watches for successful pickups by the
+player. Both paths look up the same chapter and entity in `catalog.json`, so the
+campaign records the location once. `maykr.log` shows which path fired, when Maykr
+sent the check and when the server confirmed it.
+
+Maykr reads the Shrine balance before and after a successful purchase. Only a
+debit matching the catalog price earns a check. A server check alone cannot pay
+for a local upgrade. Maykr scouts placements without creating hints.
+
+The campaign tracks each received item by index and saves each step of a delivery.
+After loading a checkpoint, Maykr checks for missing permanent unlocks. It skips
+consumables and wallet credits during that check. If a delivery was interrupted,
+inspect the save before choosing `tda_recover <index> applied` or `tda_recover <index> retry`.
 
 ## Where things are
 
