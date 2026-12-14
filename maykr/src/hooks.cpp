@@ -32,6 +32,7 @@ using namespace std::chrono_literals;
 using Localized = Ptr (*)(Ptr, Ptr, Ptr, int);
 using Tutorials = bool (*)(Ptr);
 using Pump = void (*)(Ptr, Ptr);
+using ExecuteArgs = void (*)(Ptr, const Args*, Ptr);
 using Node = void (*)(Ptr, Ptr, Ptr);
 using Descriptor = Ptr (*)(Ptr);
 using Pickup = bool (*)(Ptr, Ptr, bool);
@@ -73,6 +74,7 @@ struct Bridge {
     Descriptor settings_view;
     std::atomic_bool playing_ap = false;
     Pump original;
+    ExecuteArgs execute_args;
     Node execute;
     Descriptor find_graph, load_graph;
     Pickup pick_up;
@@ -96,6 +98,7 @@ struct Bridge {
     Frame frame;
     uint64_t account = 0;
     int previous_state = 0;
+    bool noclip_requested = false;
 
     bool disable_tutorials() const {
         return !runtime.stopped && (runtime.connected || playing_ap);
@@ -134,6 +137,7 @@ struct Bridge {
             if (current.save != frame.save) engine.clear_notification();
             if (map != engine.map || current.save != frame.save) {
                 previous_state = 0;
+                noclip_requested = false;
                 environment_only = nullptr;
             }
             map = engine.map;
@@ -161,8 +165,9 @@ struct Bridge {
                 continue;
             }
             if (event.command == "noclip") {
-                if (current.playing && current.player == event.origin.player && current.save == event.origin.save &&
-                    current.chapter == event.origin.chapter) engine.toggle_noclip();
+                if (current.save == event.origin.save && current.chapter == event.origin.chapter &&
+                    (!event.origin.player || !current.player || current.player == event.origin.player))
+                    noclip_requested = !noclip_requested;
             } else if (event.command == "tda_exit") {
                 exit = current.save == event.origin.save && current.chapter == event.origin.chapter &&
                     (c->progress.finishing.contains(current.chapter) || c->progress.finished.contains(current.chapter));
@@ -176,6 +181,10 @@ struct Bridge {
                         ? (c->progress.pending.contains(id) ? "pending" : "confirmed") : "rejected"));
                 } else if (event.command.starts_with("tda_check ")) log_line("Unknown pickup for this chapter.");
             }
+        }
+        if (noclip_requested && current.playing && playing_ap) {
+            noclip_requested = false;
+            engine.toggle_noclip();
         }
         if (current.save == c->progress.save && !current.save.empty()) {
             auto& pending = c->progress.finishing;
@@ -336,9 +345,21 @@ void command(const Args* args, Ptr source) {
             if (i) text += ' ';
             text += args->values[i];
         }
-        if (!_stricmp(text.c_str(), "noclip")) text = "noclip";
         bridge->enqueue(std::move(text), source, "console");
     } catch (...) { bridge->runtime.fail("Cannot queue a console command."); }
+}
+
+void execute_args(Ptr system, const Args* args, Ptr source) {
+    auto& b = *bridge;
+    if (!b.runtime.stopped && b.playing_ap && args && args->count > 0 && args->values[0] && b.engine.accepts(system)) {
+        if (args->count == 1 && !_stricmp(args->values[0], "noclip")) {
+            try { b.enqueue("noclip", nullptr, "console"); }
+            catch (...) { b.runtime.fail("Cannot queue noclip."); }
+            return;
+        }
+        if (args->count == 3 && !std::strcmp(args->values[0], "tda_recover")) return command(args, nullptr);
+    }
+    b.execute_args(system, args, source);
 }
 
 Ptr find_graph(Ptr decls) {
@@ -458,6 +479,10 @@ Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
     const char* path = *reinterpret_cast<const char**>(decl + 8);
     if (!path) return result;
     try {
+        if (std::string_view(path) == "archipelago/item") {
+            b.engine.item_text(result);
+            return result;
+        }
         const auto& names = b.runtime.catalog.scout_strings;
         auto match = names.find(path);
         if (match == names.end()) return result;
@@ -515,6 +540,7 @@ void install(Bridge& b) {
     hook("tutorialOption", b.engine.tutorials_enabled, tutorials, b.tutorials);
     hook("localized", b.engine.localized, localized, b.localized);
     hook("pump", b.engine.pump, pump, b.original);
+    hook("executeArgs", b.engine.execute_args, execute_args, b.execute_args);
     hook("logic", b.engine.logic, node, b.execute);
     hook("findGraph", b.engine.find_graph, find_graph, b.find_graph);
     hook("loadGraph", b.engine.load_graph, load_graph, b.load_graph);

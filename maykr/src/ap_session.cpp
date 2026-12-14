@@ -44,6 +44,12 @@ std::string display_name(std::string text) {
     return text;
 }
 
+std::string notice_item(const Item& item) {
+    if (item.family != "currency") return item.name;
+    const auto count = std::to_string(item.actions.front().amount);
+    return item.name.starts_with(count + " ") ? item.name.substr(count.size() + 1) + " x" + count : item.name;
+}
+
 std::string item_name(const APClient& ap, const NetworkItem& scout) {
     return (scout.flags & APClient::FLAG_TRAP) ? "Mystery Item" :
         display_name(ap.get_item_name(scout.item, ap.get_player_game(scout.player)));
@@ -136,7 +142,19 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             std::scoped_lock guard(mutex);
             gap = (!synced && index != 0) || size_t(index) > campaign->progress.history.size();
             if (gap) campaign->ready = false;
-            else campaign->reconcile(index, items, ap.get_checked_locations());
+            else {
+                const auto& history = campaign->progress.history;
+                const auto first = history.size();
+                campaign->reconcile(index, items, ap.get_checked_locations());
+                for (size_t i = first; i < history.size(); ++i) {
+                    const auto& receipt = history[i];
+                    if (receipt.location == -2) continue;
+                    auto text = "Received " + notice_item(catalog.items.at(receipt.item));
+                    if (receipt.player > 0 && receipt.player != campaign->room.player)
+                        text += " from " + display_name(ap.get_player_alias(receipt.player));
+                    campaign->notices.push_back(std::move(text));
+                }
+            }
         }
         if (gap) {
             if (synced) {
@@ -212,9 +230,13 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                         auto match = placements.find(id);
                         if (match == placements.end()) return false;
                         const auto& scout = match->second;
-                        if (scout.player != state.room.player)
-                            state.notices.push_back("SENT " + item_name(ap, scout) + " TO " +
-                                                    display_name(ap.get_player_alias(scout.player)));
+                        if (scout.player != state.room.player) {
+                            auto name = item_name(ap, scout);
+                            if (ap.get_player_game(scout.player) == game && !(scout.flags & APClient::FLAG_TRAP) &&
+                                catalog.items.contains(scout.item))
+                                name = notice_item(catalog.items.at(scout.item));
+                            state.notices.push_back("Sent " + name + " to " + display_name(ap.get_player_alias(scout.player)));
+                        }
                         return true;
                     });
                 }

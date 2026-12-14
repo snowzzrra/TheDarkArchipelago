@@ -44,6 +44,7 @@ struct Save final : Engine {
     Counts effects;
     std::vector<std::string> messages;
     int lives = 0;
+    bool wait_for_credit = false;
     enum { normal, before, after } interrupt = normal;
 
     Result apply(const Action& action) override {
@@ -51,7 +52,11 @@ struct Save final : Engine {
         effects[action.key] += action.amount;
         if (action.kind == Action::sigil) ++lives;
         if (interrupt == after) throw PowerLoss{};
+        if (wait_for_credit && action.kind == Action::currency) return Result::pending;
         return Result::applied;
+    }
+    Result verify_credit(const Action&) override {
+        return wait_for_credit ? Result::pending : Result::applied;
     }
     bool restore(const Action& action) override {
         if (!effects.contains(action.key)) apply(action);
@@ -94,10 +99,11 @@ void login(Runtime& runtime, WS& socket, const std::set<Id>& checked = {}) {
     auto missing = runtime.catalog.locations(room.options);
     for (Id id : checked) missing.erase(id);
     Json player{{"team", room.team}, {"slot", room.player}, {"name", room.slot}, {"alias", room.slot}};
+    Json sender{{"team", room.team}, {"slot", 2}, {"name", "Alice"}, {"alias", "Ana"}};
     Json slot{{"name", room.slot}, {"game", game}, {"type", 1}, {"group_members", Json::array()}};
     Json info{{"cmd", "RoomInfo"}, {"seed_name", room.seed}, {"time", 1.0}, {"games", {game}},
               {"version", {{"major", 0}, {"minor", 6}, {"build", 7}}}};
-    Json connected{{"cmd", "Connected"}, {"team", room.team}, {"slot", room.player}, {"players", {player}},
+    Json connected{{"cmd", "Connected"}, {"team", room.team}, {"slot", room.player}, {"players", {player, sender}},
                    {"slot_info", {{std::to_string(room.player), slot}}}, {"slot_data", room.options},
                    {"missing_locations", missing}, {"checked_locations", checked}};
     socket.receive(Json::array({info, connected}).dump());
@@ -158,9 +164,13 @@ void delivery(const fs::path& path, const fs::path& profile) {
             login(r, socket);
             receive(socket, history);
             bind_save(*r.campaign);
+            save.wait_for_credit = true;
+            save.play(*r.campaign);
+            require(save.effects[wallet] == 500 && !save.lives, "Repeated or skipped a pending credit.");
+            save.wait_for_credit = false;
             save.play(*r.campaign);
             require(save.lives == 1 && save.effects[wallet] == 500, "Missing item delivery.");
-            require(save.messages == std::vector<std::string>{"500 Gold RECEIVED"}, "Expected one delivery notice.");
+            require(save.messages == std::vector<std::string>{"Received Gold x500 from Ana"}, "Expected one delivery notice.");
             require(r.campaign->accessible(1), "Access item did not open Khalim.");
             --save.lives;
             receive(socket, {{gold, 104, 2}}, 7);
@@ -170,8 +180,10 @@ void delivery(const fs::path& path, const fs::path& profile) {
         },
         [&](Runtime& r, WS& socket) {
             history.insert(history.end(), {{gold, 103, 2}, {gold, 104, 2}});
+            const auto queued = r.campaign->notices.size();
             receive(socket, history);
             receive(socket, {{gold, 104, 2}}, 7);
+            require(r.campaign->notices.size() == queued + 2, "Sync repeated or lost a delivery notice.");
             save.play(*r.campaign);
             require(save.effects[wallet] == 1500 && !save.lives, "Replay lost a copy or restored a spent Sigil.");
             history.insert(history.end(), {{51000056, 105, 2}, {51000056, 106, 2}});
@@ -182,7 +194,6 @@ void delivery(const fs::path& path, const fs::path& profile) {
     Catalog catalog(path);
     Campaign resumed(catalog, room, profile);
     resumed.reconcile(0, history, {});
-    require(resumed.notices.empty(), "A history replay repeated old notifications.");
     save.play(resumed);
     for (int tier : {1, 2})
         for (const char* ammo : {"shells", "spikes", "cells", "skulls", "rockets", "souls"})

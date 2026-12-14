@@ -138,6 +138,7 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     Text text;
     auto commands_match = text.find("register", "48 8B 0D ?? ?? ?? ?? 4C 8D 0D ?? ?? ?? ?? 33 FF 4C 8D 05 ?? ?? ?? ?? 89 7C 24 28 48 8D 15 ?? ?? ?? ?? 48 89 7C 24 20 48 8B 01 FF 50 18");
     dispatch = text.find("execute", "40 53 56 57 B8 40 20 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 20 00 00 48 8B 01 48 8B F9 48 8D 4C 24 20 49 8B F0 48 8B 58 78");
+    execute_args = text.find("executeArgs", "40 55 53 41 55 48 8D 6C 24 B9 48 81 EC F0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 1F 8B 02 4C 8B EA 4C 89 45 B7 48 8B D9 85 C0");
     pump = text.find("pump", "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 4C 8B C2 33 D2 48 8B F9 E8 ?? ?? ?? ?? 4C 8B C3 BA 01 00 00 00 48 8B CF 48 8B 5C 24 30 48 83 C4 20 5F E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC 40 53 57 41 54 41 55");
     auto path = text.find("mapPath", "48 83 EC 28 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 8B 10 FF 92 A8 00 00 00 48 8B D0 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ??");
     auto draw = text.find("drawText", "4C 8B 4D C8 41 0F 28 D0 49 8B 8E D8 00 00 00 41 0F 28 CA F3 44 0F 11 64 24 30 C6 44 24 28 01 48 89 74 24 20 E8 ?? ?? ?? ?? 48 8D 4D C8");
@@ -164,7 +165,10 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     auto pin_index_match = text.find("pin", "49 8B 08 48 89 9C 24 50 40 00 00 E8 ?? ?? ?? ?? 0F B7 57 0C 41 B8 02 00 00 00 48 8B C8 48 8B D8 E8 ?? ?? ?? ?? 0F B7 C8 48 8D 14 89");
     auto pin_value_match = text.find("pinValue", "48 8B 0F 48 8D 53 0C E8 ?? ?? ?? ?? 83 78 08 00 74 ?? 48 8B 0D ?? ?? ?? ?? 4C 8B 00 48 8B 11 48 8D 4C 24 20 48 8B 5A 48");
     give = text.find("give", "40 53 55 56 41 54 48 81 EC 88 00 00 00 48 8B 01 49 8B F0 48 8B DA 4C 8B E1 FF 90 D0 0E 00 00");
-    auto perk_type_match = text.find("perks", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 30 C4 04 00", "idDeclPerk");
+    constexpr auto decl_pattern = "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 30 C4 04 00";
+    auto perk_type_match = text.find("perks", decl_pattern, "idDeclPerk");
+    auto notification_match = text.find("notificationType", decl_pattern, "idDeclNotification2");
+    auto show_match = text.find("showNotification", "E8 ?? ?? ?? ?? 48 8B 93 48 01 00 00 48 8B C8 4C 8D 82 88 00 00 00 E8 ?? ?? ?? ?? B0 01 48 83 C4 20 5B C3");
     auto find_decl_match = text.find("findDecl", "41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B C0 49 8B D4");
     auto perk = text.find("addPerk", "48 8B 17 48 8B CB E8 ?? ?? ?? ?? 88 06 45 33 C9 48 8B 17 45 33 C0 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
     auto activate_perk_match = text.find("activatePerk", "48 8B 17 45 33 C9 C6 44 24 30 01 41 B0 01 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
@@ -222,6 +226,9 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     pin_index = relative(pin_index_match + 37);
     pin_value = relative(pin_value_match + 12);
     perk_type = relative(perk_type_match + 33);
+    notification_type = relative(notification_match + 33);
+    notification_menu = relative(show_match + 5);
+    add_notification = relative(show_match + 27);
     find_decl = relative(find_decl_match + 17);
     owns_perk = relative(perk + 11);
     add_perk = relative(perk + 40);
@@ -270,7 +277,7 @@ void Game::register_commands(Ptr instance, Command handler) {
     const int mode = call<int>(method(system, 8), system);
     for (int m : {0, 1}) {
         call<void>(method(system, 0x10), system, m);
-        for (const char* name : {"tda_check", "tda_mastery", "tda_finish", "tda_exit", "tda_recover", "noclip"})
+        for (const char* name : {"tda_check", "tda_mastery", "tda_finish", "tda_exit", "tda_recover"})
             call<void>(method(system, 0x18), system, name, handler, "The Dark Archipelago", nullptr, 2);
     }
     call<void>(method(system, 0x10), system, mode);
@@ -475,7 +482,9 @@ void Game::append_scout(Ptr text, const std::string& reward) const {
 }
 
 void Game::toggle_noclip() {
-    if (player && map) call<void>(noclip, map, player);
+    if (!player || !map) return;
+    call<void>(noclip, map, player);
+    log_line(field<bool>(player, 0x8c8) ? "Noclip on." : "Noclip off.");
 }
 
 void Game::notify(const std::string& message) {
@@ -486,8 +495,15 @@ void Game::announce(const std::string& message) {
     show(message, true);
 }
 
-void Game::show(const std::string& message, bool transient) {
+void Game::item_text(Ptr text) {
     std::scoped_lock guard(display);
+    if (!text || item_notice.empty()) return;
+    call<Ptr>(intern, text, item_notice.c_str());
+    if (last_notice.empty()) banner.clear();
+}
+
+void Game::show(const std::string& message, bool transient) {
+    std::unique_lock guard(display);
     if (!transient && last_notice == message) return;
     if (transient) last_notice.clear();
     else last_notice = message;
@@ -499,31 +515,44 @@ void Game::show(const std::string& message, bool transient) {
         if ((c & 0xc0) != 0x80) banner += c < 127 ? char(c) : '?';
         if (banner.size() >= 168) break;
     }
-    visible_until = Clock::now() + std::chrono::seconds(transient ? 3 : 8);
+    const auto now = Clock::now();
+    visible_until = now + std::chrono::seconds(transient ? 3 : 8);
+    fallback_at = now;
+    if (!transient || !player) return;
+    item_notice = line;
+    fallback_at += std::chrono::milliseconds(350);
+    guard.unlock();
+
+    auto decl = call<Ptr>(find_decl, notification_type, "archipelago/item", 1);
+    if (!decl || !field(decl, 0x88) || !field(decl, 0x90)) return;
+    auto menu = call<Ptr>(notification_menu);
+    if (menu) call<void>(add_notification, menu, decl, decl + 0x88);
 }
 
 void Game::clear_notification() {
     std::scoped_lock guard(display);
     last_notice.clear();
+    item_notice.clear();
     banner.clear();
     visible_until = {};
 }
 
 void Game::paint(Ptr canvas) {
     std::unique_lock guard(display, std::try_to_lock);
-    if (!guard || !canvas || Clock::now() >= visible_until) return;
+    const auto now = Clock::now();
+    if (!guard || !canvas || banner.empty() || now < fallback_at || now >= visible_until) return;
     constexpr float shadow[]{0.f, 0.f, 0.f, 1.f};
     constexpr float color[]{0.65f, 1.f, 0.86f, 1.f};
-    float y = 90.f;
-    for (size_t pos = 0; pos < banner.size(); y += 22.f) {
-        auto end = pos + 56;
+    float y = 136.f;
+    for (size_t pos = 0; pos < banner.size(); y += 32.f) {
+        auto end = pos + 46;
         if (end < banner.size()) {
             const auto space = banner.rfind(' ', end);
             if (space != banner.npos && space > pos) end = space;
         }
         const auto line = banner.substr(pos, end - pos);
-        call<void>(draw_string, canvas, 37.f, y + 1.f, line.c_str(), shadow, true, 1.f);
-        call<void>(draw_string, canvas, 36.f, y, line.c_str(), color, true, 1.f);
+        call<void>(draw_string, canvas, 66.f, y + 2.f, line.c_str(), shadow, true, 1.6f);
+        call<void>(draw_string, canvas, 64.f, y, line.c_str(), color, true, 1.6f);
         pos = end;
         if (pos < banner.size() && banner[pos] == ' ') ++pos;
     }
@@ -536,6 +565,13 @@ bool Game::restore(const Action& action) {
         if (call<bool>(owns_perk, player + 0x1dd0, decl)) return true;
     }
     return apply(action) == Result::applied;
+}
+
+Result Game::verify_credit(const Action& action) {
+    const int after = wallet(player, {action.key, action.amount});
+    if (after == credit_before && Clock::now() < credit_deadline) return Result::pending;
+    log_line(std::format("Shrine {} +{}: {} -> {}.", action.key, action.amount, credit_before, after));
+    return after == credit_before + action.amount ? Result::applied : Result::uncertain;
 }
 
 Result Game::apply(const Action& action) {
@@ -573,11 +609,11 @@ Result Game::apply(const Action& action) {
         Stat stat{};
         call<void>(stat_id, &stat, key);
         if (!stat.hash || !stat.name) return Result::retry;
-        const int before = call<int>(balance, player, &stat);
+        credit_before = call<int>(balance, player, &stat);
         call<void>(credit, player, &stat, action.amount, false, -1);
-        const int after = call<int>(balance, player, &stat);
-        log_line(std::format("Shrine {} +{}: {} -> {}.", key, action.amount, before, after));
-        return after == before + action.amount ? Result::applied : Result::uncertain;
+        // the game queues stat changes until its next update
+        credit_deadline = Clock::now() + std::chrono::seconds(3);
+        return Result::pending;
     }
     case Action::sigil: {
         auto manager = map + 0x560dd8;

@@ -104,9 +104,10 @@ struct Frame {
     uintptr_t player = 0;
     int difficulty = 0;
 };
-enum class Result { applied, retry, uncertain };
+enum class Result { applied, retry, pending, uncertain };
 struct Engine {
     virtual Result apply(const Action& action) = 0;
+    virtual Result verify_credit(const Action&) { return Result::uncertain; }
     virtual bool restore(const Action&) { return true; }
     virtual void notify(const std::string& message) = 0;
     virtual void announce(const std::string& message) { notify(message); }
@@ -150,7 +151,7 @@ private:
     std::string last_prompt;
     uintptr_t last_player = 0;
     int last_chapter = 0;
-    bool restore = true;
+    bool restore = true, verifying_credit = false;
     Clock::time_point suppress_until{}, next_try{}, next_mission{}, next_notice{};
     void save() const;
     fs::path reservation_path(const std::string& native) const;
