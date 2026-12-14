@@ -1,0 +1,12 @@
+{
+	edit = {
+		componentTypeInfo = "idUseableItemComponent";
+		currencyToGive = {
+			num = 1;
+			item[0] = {
+				currencyStat = "STAT_ACQUIRED_GOLD_PICKUP";
+				count = 0;
+			}
+		}
+	}
+}

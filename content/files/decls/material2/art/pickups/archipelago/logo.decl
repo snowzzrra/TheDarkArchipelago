@@ -14,10 +14,7 @@
 			}
 		}
 		Parms = {
-			multiblendalbedoscale = {
-				x = 0.15;
-			}
-			surfaceemissivescale = 2;
+			surfaceemissivescale = 0.5;
 			surfacefresnelemissivescale = 0.25;
 		}
 	}

@@ -1,0 +1,18 @@
+{
+	inherit = "automapproperties/default";
+	edit = {
+		startState = "DISCOVERED";
+		completedColor = {
+			a = 0;
+		}
+		subIcons = {
+			ptr = {
+				ptr[2] = {
+					color = {
+						a = 0;
+					}
+				}
+			}
+		}
+	}
+}
