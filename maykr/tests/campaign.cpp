@@ -42,6 +42,7 @@ struct Profile {
 struct PowerLoss {};
 struct Save final : Engine {
     Counts effects;
+    std::vector<std::string> messages;
     int lives = 0;
     enum { normal, before, after } interrupt = normal;
 
@@ -52,7 +53,11 @@ struct Save final : Engine {
         if (interrupt == after) throw PowerLoss{};
         return Result::applied;
     }
-    void notify(const std::string&) override {}
+    bool restore(const Action& action) override {
+        if (!effects.contains(action.key)) apply(action);
+        return true;
+    }
+    void notify(const std::string& text) override { messages.push_back(text); }
     bool death(bool) override { return false; }
 
     void play(Campaign& campaign, const Frame& frame = hebeth) {
@@ -61,8 +66,9 @@ struct Save final : Engine {
 };
 
 void bind_save(Campaign& campaign, const Frame& frame = hebeth) {
-    campaign.reserve(frame.save);
-    campaign.signal(frame, "tda_bind " + frame.save);
+    require(campaign.reserve(frame.save, false), "Empty save slot was rejected.");
+    Save game;
+    campaign.tick({frame.save, frame.chapter, false}, game);
     require(campaign.progress.save == frame.save, "Save was not linked.");
 }
 
@@ -118,6 +124,10 @@ void checks(const fs::path& catalog, const fs::path& profile) {
             socket.disconnect();
             r.campaign->signal(hebeth, pickup);
             r.campaign->signal(hebeth, pickup);
+            socket.connect();
+            login(r, socket);
+            socket.disconnect();
+            require(r.campaign->ready, "Interrupted Sync disabled offline play.");
         }
     });
     session(catalog, profile, {
@@ -150,6 +160,7 @@ void delivery(const fs::path& path, const fs::path& profile) {
             bind_save(*r.campaign);
             save.play(*r.campaign);
             require(save.lives == 1 && save.effects[wallet] == 500, "Missing item delivery.");
+            require(save.messages == std::vector<std::string>{"500 Gold RECEIVED"}, "Expected one delivery notice.");
             require(r.campaign->accessible(1), "Access item did not open Khalim.");
             --save.lives;
             receive(socket, {{gold, 104, 2}}, 7);
@@ -163,12 +174,24 @@ void delivery(const fs::path& path, const fs::path& profile) {
             receive(socket, {{gold, 104, 2}}, 7);
             save.play(*r.campaign);
             require(save.effects[wallet] == 1500 && !save.lives, "Replay lost a copy or restored a spent Sigil.");
+            history.insert(history.end(), {{51000056, 105, 2}, {51000056, 106, 2}});
+            receive(socket, history);
+            for (int i = 0; i < 8; ++i) r.campaign->tick(hebeth, save);
         }
     });
     Catalog catalog(path);
     Campaign resumed(catalog, room, profile);
+    resumed.reconcile(0, history, {});
+    require(resumed.notices.empty(), "A history replay repeated old notifications.");
+    save.play(resumed);
+    for (int tier : {1, 2})
+        for (const char* ammo : {"shells", "spikes", "cells", "skulls", "rockets", "souls"})
+            require(save.effects["perk/slayer/essence/ammo_" + std::string(ammo) + "_capacity_" + std::to_string(tier)] == 1,
+                    "Lost an ammo upgrade across restart.");
     require(resumed.progress.next == history.size(), "Delivery index did not survive restart.");
     const auto checkpoint = save.effects;
+    save.effects.erase("perk/slayer/essence/ammo_shells_capacity_2");
+    resumed.died();
     resumed.reconcile(0, history, {});
     save.play(resumed);
     require(save.effects == checkpoint && !save.lives, "Restart repeated an effect.");
@@ -203,7 +226,7 @@ void isolation(const fs::path& path, const fs::path& profile) {
     for (const auto& id : {other, teammate}) {
         Campaign b(catalog, id, profile);
         require(b.progress.local.empty() && b.progress.history.empty(), "Inherited another slot's progress.");
-        expect_rejection([&] { b.reserve(hebeth.save); });
+        require(!b.reserve(hebeth.save, true), "Accepted another room's native save.");
     }
     auto changed = room;
     changed.slot = "Unexpected";
@@ -217,18 +240,41 @@ void isolation(const fs::path& path, const fs::path& profile) {
             require(r.stopped && socket.checks.empty(), "Accepted a room change during authentication.");
         }
     });
-    Campaign resumed(catalog, room, profile);
+    {
+        Campaign resumed(catalog, room, profile);
+        Save save;
+        save.play(resumed);
+        require(save.effects.empty(), "Delivered before authentication.");
+        resumed.reconcile(0, start, {});
+        const Frame vanilla{"AUTOSAVE9", 2, true};
+        require(!resumed.reserve(vanilla.save, true), "Accepted a vanilla save.");
+        save.play(resumed, vanilla);
+        resumed.signal(vanilla, "tda_finish");
+        require(save.effects.empty() && resumed.progress.finishing.empty(), "Applied AP progress to an unrelated save.");
+        save.play(resumed);
+        require(!save.effects.empty(), "Original save did not resume.");
+    }
+    {
+        Campaign replacement(catalog, other, profile);
+        require(replacement.reserve(hebeth.save, false), "Deleted save blocked New Game.");
+    }
+    {
+        Campaign replacement(catalog, other, profile);
+        replacement.reconcile(0, start, {});
+        Save save;
+        save.play(replacement);
+        require(replacement.progress.save == hebeth.save && replacement.progress.local.empty(),
+                "New room did not resume its own campaign after an interrupted launch.");
+    }
+    Campaign original(catalog, room, profile);
+    original.reconcile(0, start, {});
     Save save;
-    save.play(resumed);
-    require(save.effects.empty(), "Delivered before authentication.");
-    resumed.reconcile(0, start, {});
-    const Frame vanilla{"AUTOSAVE9", 2, true};
-    save.play(resumed, vanilla);
-    resumed.signal(vanilla, "tda_finish");
-    require(save.effects.empty() && resumed.progress.finishing.empty(), "Applied AP progress to an unrelated save.");
-    require(resumed.progress.pending == std::set<Id>{51101002}, "Lost the original room's queue.");
-    save.play(resumed);
-    require(!save.effects.empty(), "Original save did not resume.");
+    save.play(original);
+    original.signal(hebeth, "tda_finish");
+    require(save.effects.empty() && original.progress.finishing.empty() && !original.reserve(hebeth.save, true),
+            "Previous room reclaimed a reused save.");
+    bind_save(original, {"AUTOSAVE1", 2, true});
+    require(original.progress.pending == std::set<Id>{51101002}, "Lost the original room's queue.");
 }
 
 void purchases(const fs::path& path, const fs::path& profile) {
@@ -245,21 +291,23 @@ void purchases(const fs::path& path, const fs::path& profile) {
         save.play(campaign);
         require(save.effects[wallet] == 500 && save.effects[second] == 1 && campaign.progress.local.empty(),
                 "An AP upgrade or server check counted as a purchase.");
-        // the Shrine charges the wallet before sending its receipt
-        save.effects[wallet] -= 50;
         campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1");
+        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1", 25);
+        require(campaign.progress.local.empty(), "An unpaid tier counted as a purchase.");
+        save.effects[wallet] -= 50;
+        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1", 50);
         save.play(campaign);
         require(campaign.progress.local.contains(51102001) && campaign.progress.pending.empty(),
                 "A server check suppressed or repeated a local purchase.");
         require(!save.effects[first] && save.effects[wallet] == 450, "Payment granted the upgrade or changed twice.");
         save.effects[wallet] -= 125;
-        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2");
+        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2", 125);
     }
     Campaign resumed(catalog, room, profile);
     require(resumed.progress.local == std::set<Id>{51102001, 51102002}, "Lost paid levels after checkpoint.");
     history.push_back({51000101, 103, 2});
     resumed.reconcile(0, history, {51102001});
-    resumed.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2");
+    resumed.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2", 125);
     save.play(resumed);
     require(resumed.progress.pending == std::set<Id>{51102002}, "Incorrect purchase queue after checkpoint.");
     require(save.effects[wallet] == 325 && save.effects[first] == 1 && save.effects[second] == 1,
@@ -345,7 +393,10 @@ void victory(const fs::path& path, const fs::path& profile) {
             login(r, socket);
             receive(socket, history);
         },
-        [](Runtime&, WS& socket) { require(socket.goals == 2, "Expected one more GOAL after reconnect."); }
+        [](Runtime& r, WS& socket) {
+            require(socket.goals == 2, "Expected one more GOAL after reconnect.");
+            require(r.campaign->notices.empty(), "Reconnect repeated the victory banner.");
+        }
     });
 }
 }

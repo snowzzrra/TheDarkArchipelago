@@ -23,6 +23,20 @@ struct Simulation final : Engine {
         return Result::applied;
     }
     void notify(const std::string& text) override { print(text); }
+    int balance(const Campaign& campaign, const std::string& stat) const {
+        const auto& progress = campaign.progress;
+        int amount = 0;
+        for (size_t i = 0; i < progress.history.size(); ++i) {
+            if (i >= progress.next && !progress.delivered.contains(i)) continue;
+            for (const auto& action : campaign.catalog.items.at(progress.history[i].item).actions)
+                if (action.kind == Action::currency && action.key == stat) amount += action.amount;
+        }
+        for (Id id : progress.local) {
+            auto price = campaign.catalog.prices.find(id);
+            if (price != campaign.catalog.prices.end() && price->second.stat == stat) amount -= price->second.amount;
+        }
+        return amount;
+    }
     bool death(bool hardcore) override {
         if (!hardcore && lives > 0) {
             --lives;
@@ -45,8 +59,8 @@ int main(int argc, char** argv) try {
     Runtime runtime(executable().parent_path() / "catalog.json");
     runtime.log = print;
     Simulation engine;
-    Frame frame{"simulation", 0, true, true, 1};
-    print("Commands: map NUMBER, difficulty NUMBER, pause, resume, die, sigils NUMBER, status, tda_*, quit");
+    Frame frame{"simulation", 0, true, 1};
+    print("Commands: map NUMBER, pause, resume, die, difficulty NUMBER, sigils NUMBER, status, tda_*, quit");
     std::jthread simulation([&](std::stop_token stop) {
         try {
             while (!stop.stop_requested() && !runtime.stopped) {
@@ -55,10 +69,7 @@ int main(int argc, char** argv) try {
                     auto* c = runtime.campaign.get();
                     if (c && c->ready) {
                         if (!frame.chapter) frame.chapter = c->room.options.at("starting_chapters").front();
-                        if (c->progress.save.empty()) {
-                            c->reserve(frame.save);
-                            c->signal(frame, "tda_bind simulation");
-                        }
+                        if (!c->selected(frame.save)) c->reserve(frame.save, false);
                         c->tick(frame, engine);
                     }
                 }
@@ -69,7 +80,7 @@ int main(int argc, char** argv) try {
     std::jthread network([&](std::stop_token stop) {
         try { runtime.run(config, root / "harness", argc > 3 ? argv[3] : ""); }
         catch (...) { runtime.fail("Session stopped. Check the connection and local profile."); }
-        // a recusa pode chegar antes de getline começar a leitura
+        // the server can refuse the slot before getline starts
         const auto input = GetStdHandle(STD_INPUT_HANDLE);
         while (!stop.stop_requested() && !CancelIoEx(input, nullptr) && GetLastError() == ERROR_NOT_FOUND)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -95,7 +106,7 @@ int main(int argc, char** argv) try {
             if (c->accessible(value)) frame.chapter = value;
             else print("Chapter locked.");
         }
-        else if (command == "difficulty" && input >> value) frame.death_link = Frame::normal_difficulty(value);
+        else if (command == "difficulty" && input >> value && value >= 0 && value <= 5) frame.difficulty = value;
         else if (command == "sigils" && input >> value && value >= 0) engine.lives = value;
         else if (line == "pause") frame.playing = false;
         else if (line == "resume") frame.playing = true;
@@ -109,6 +120,15 @@ int main(int argc, char** argv) try {
                        {"pending", p.pending}, {"local", p.local}, {"finished", p.finished},
                        {"finishing", p.finishing}, {"uncertain", p.uncertain}, {"delivered", p.delivered},
                        {"goal", c->goal()}, {"sigils", engine.lives}, {"death_link", c->link}}.dump());
+        } else if (command == "tda_buy") {
+            auto check = runtime.catalog.checks.find({0, line});
+            if (check == runtime.catalog.checks.end() || c->progress.local.contains(check->second)) continue;
+            const auto& price = runtime.catalog.prices.at(check->second);
+            if (engine.balance(*c, price.stat) < price.amount) {
+                print("Insufficient funds.");
+                continue;
+            }
+            c->signal(frame, line, price.amount);
         } else if (command.starts_with("tda_")) {
             c->signal(frame, line);
             if (line == "tda_finish") c->finish(frame.chapter);
