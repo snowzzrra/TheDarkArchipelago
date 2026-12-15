@@ -134,3 +134,15 @@ If you lose the connection, keep playing. Maykr saves your checks and sends them
 when you reconnect. Items sent while the game was closed arrive when you return
 to the same room. The game shows what you found, received or sent to another player.
 An upgrade can wait for its weapon. A randomized Secret Key waits for Village of Khalim.
+
+## If the host restores an older save
+
+Reconnect to the same room and slot and choose **Continue** on your usual save.
+Maykr resends missing checks and keeps track of items you already received, even
+if you spent them. This also works when the host restarts the same seed ZIP with
+only the starting inventory. In a multiworld, other players may need to reconnect
+to restore their checks.
+
+If Maykr reports a mismatch, check the room and slot. Ask the host to restore
+the matching `.apsave` and relaunch from the client. Keep your game save and
+local campaign files.

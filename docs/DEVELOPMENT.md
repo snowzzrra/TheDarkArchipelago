@@ -44,9 +44,19 @@ Atlan Resource Extractor, pointing `input_folder` to your game install and
 Each room keeps its state in
 `%LOCALAPPDATA%\TheDarkArchipelago\campaigns\<SteamID>\<seed>\<team>-<slot>\`.
 Checks made offline wait there and are sent on reconnect.
-If the server loads an older save, Maykr can resend local checks whose rewards have
-not started. The saved history must match up to the missing entries. A missing
-remote item, a partial or completed delivery, or a conflicting receipt stops sync.
+
+After a server rollback, the room, slot, starting inventory and every shared
+receipt must agree. Maykr compares the item, source player, location and flags
+at each index. It keeps the full local history, delivery steps and pending credits.
+The server count limits which receipts can advance. A matching receipt at an
+existing index keeps its delivery state and produces no new item notice.
+
+MultiServer sorts each batch of checks by recipient and item. Maykr sends missing
+local checks one at a time in receipt order, waiting for each matching index.
+If the next item comes from another player, only checks known to send items to
+other players can go out while Maykr waits. A fresh room from the same seed ZIP
+can start with just the starting inventory. A different receipt at a shared
+index or a missing starting item stops the session.
 
 ### How a check works in the game
 
