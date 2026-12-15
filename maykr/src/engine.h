@@ -17,7 +17,8 @@ public:
     Ptr find_graph, load_graph, tutorials_enabled, localized, settings_view;
     void show_tutorial_option(Ptr dataset, Ptr view, bool disabled);
     void append_scout(Ptr text, const std::string& reward) const;
-    void toggle_noclip();
+    void test_command(std::string_view name);
+    bool feed_text(const char* path, Ptr result);
     static bool compile_graph(Ptr decls);
     Ptr overlay, overlay_return;
     Ptr new_game, new_game_return, resume, chapter_button, end_button, map_change, lookup;
@@ -56,7 +57,7 @@ public:
     void notify(const std::string& message) override;
     void announce(const Notice& message) override;
     Result apply(const Action& action) override;
-    Result verify_credit(const Action& action) override;
+    int settled_balance(const Action& action) override;
     bool restore(const Action& action) override;
     bool death(bool hardcore) override;
     int player_state = 0;
@@ -81,17 +82,19 @@ private:
     int saved_tutorials = 0;
     Ptr give, perk_type, find_decl, owns_perk, add_perk, activate_perk;
     Ptr stat_id, balance, credit, quest_system, unlock, life_item, add_life, difficulty;
-    int credit_before = 0;
-    Clock::time_point credit_deadline{};
+    Ptr slot_stats, stat_record, notarget, ai_event, post_event;
+    Ptr entity_type, spawn_entity, status_type, gain_status;
+    Ptr notification_type, notification_menu, show_notification;
+    struct Credit { int before; Clock::time_point deadline; };
+    std::map<std::string, Credit> pending_credits;
+    struct Footprint { float x, y, z; };
+    std::deque<Footprint> trail;
+    Clock::time_point next_spawn{};
     Ptr purchase_step, quest_player;
     Ptr console_print, is_ai, pin_index, pin_value;
     Ptr draw_string;
     std::mutex display;
-    struct Card {
-        Notice notice;
-        Clock::time_point start;
-    };
-    std::deque<Card> feed;
+    std::string feed_title, feed_detail;
     std::string banner, last_notice;
     Clock::time_point visible_until{};
 };

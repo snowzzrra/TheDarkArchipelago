@@ -114,7 +114,7 @@ struct Bridge {
     Frame frame;
     uint64_t account = 0;
     int previous_state = 0;
-    bool noclip_requested = false;
+    std::set<std::string> test_commands;
     std::optional<ResumeRequest> pending_resume;
 
     void cancel_resume() {
@@ -209,7 +209,7 @@ struct Bridge {
             if (current.save != frame.save) engine.clear_notification();
             if (map != engine.map || current.save != frame.save) {
                 previous_state = 0;
-                noclip_requested = false;
+                test_commands.clear();
                 environment_only = nullptr;
             }
             map = engine.map;
@@ -238,10 +238,12 @@ struct Bridge {
                 log_line("Ignored command for an unselected save: " + event.command);
                 continue;
             }
-            if (event.command == "noclip") {
+            if (event.command == "noclip" || event.command == "notarget" || event.command == "killai") {
                 if (current.save == event.origin.save && current.chapter == event.origin.chapter &&
-                    (!event.origin.player || !current.player || current.player == event.origin.player))
-                    noclip_requested = !noclip_requested;
+                    (!event.origin.player || !current.player || current.player == event.origin.player)) {
+                    if (!test_commands.insert(event.command).second && event.command != "killai")
+                        test_commands.erase(event.command);
+                }
             } else if (event.command == "tda_exit") {
                 exit = current.save == event.origin.save && current.chapter == event.origin.chapter &&
                     (c->progress.finishing.contains(current.chapter) || c->progress.finished.contains(current.chapter));
@@ -256,9 +258,9 @@ struct Bridge {
                 } else if (event.command.starts_with("tda_check ")) log_line("Unknown pickup for this chapter.");
             }
         }
-        if (noclip_requested && current.playing && playing_ap) {
-            noclip_requested = false;
-            engine.toggle_noclip();
+        if (current.playing && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer) {
+            for (const auto& name : test_commands) engine.test_command(name);
+            test_commands.clear();
         }
         if (current.save == c->progress.save && !current.save.empty()) {
             auto& pending = c->progress.finishing;
@@ -481,9 +483,10 @@ void command(const Args* args, Ptr source) {
 void execute_args(Ptr system, const Args* args, Ptr source) {
     auto& b = *bridge;
     if (!b.runtime.stopped && b.playing_ap && args && args->count > 0 && args->values[0] && b.engine.accepts(system)) {
-        if (args->count == 1 && !_stricmp(args->values[0], "noclip")) {
-            try { b.enqueue("noclip", nullptr, "console"); }
-            catch (...) { b.runtime.fail("Cannot queue noclip."); }
+        if (args->count == 1) for (const auto* name : {"noclip", "killai", "notarget"}) {
+            if (_stricmp(args->values[0], name)) continue;
+            try { b.enqueue(name, nullptr, "console"); }
+            catch (...) { b.runtime.fail("Cannot queue a test command."); }
             return;
         }
         if (args->count == 3 && !std::strcmp(args->values[0], "tda_recover")) return command(args, nullptr);
@@ -608,6 +611,7 @@ Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
     const char* path = *reinterpret_cast<const char**>(decl + 8);
     if (!path) return result;
     try {
+        if (b.engine.feed_text(path, result)) return result;
         const auto& names = b.runtime.catalog.scout_strings;
         auto match = names.find(path);
         if (match == names.end()) return result;

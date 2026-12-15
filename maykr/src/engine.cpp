@@ -175,6 +175,16 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     give = text.find("give", "40 53 55 56 41 54 48 81 EC 88 00 00 00 48 8B 01 49 8B F0 48 8B DA 4C 8B E1 FF 90 D0 0E 00 00");
     constexpr auto decl_pattern = "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 30 C4 04 00";
     auto perk_type_match = text.find("perks", decl_pattern, "idDeclPerk");
+    auto status = text.find("statusEffect", decl_pattern, "idDeclStatusEffect");
+    auto notification = text.find("notification", decl_pattern, "idDeclNotification2");
+    auto show = text.find("showNotification", "E8 ?? ?? ?? ?? 48 8B 93 48 01 00 00 48 8B C8 4C 8D 82 88 00 00 00 E8 ?? ?? ?? ?? B0 01");
+    auto entity = text.find("entityDef", "4C 8D 05 ?? ?? ?? ?? 48 8D 44 24 40 C7 44 24 54 01 00 00 00 48 89 44 24 28 48 8D 15 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 44 24 58 01 00 00 00 48 8D 0D ?? ?? ?? ??", "idDeclEntityDef");
+    spawn_entity = text.find("spawnEntity", "40 55 53 56 41 54 41 57 48 8D AC 24 40 FF FF FF 48 81 EC C0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 B0 00 00 00 48 8B 41 10");
+    gain_status = text.find("gainStatus", "40 53 48 83 EC 20 48 83 79 20 00 48 8B D9 75 11 48 8D 0D ?? ?? ?? ?? 48 83 C4 20 5B E9");
+    notarget = text.find("notarget", "8B 41 20 4C 8B C2 83 F8 FF 75 11 0F B6 8A E8 81 03 00 C0 E9 05 F6 D1 80 E1 01");
+    auto suicide = text.find("aiSuicide", "48 8D 15 ?? ?? ?? ?? 48 89 44 24 60 48 8B CF 48 8D 44 24 70 C7 44 24 30 00 00 00 00 48 89 44 24 28 48 8D 44 24 58 48 89 44 24 20");
+    post_event = text.find("postEvent", "48 83 EC 48 48 8B 44 24 78 48 89 44 24 38 48 8B 44 24 70 48 89 44 24 30 4C 89 4C 24 28 44 8B 8C 24 80 00 00 00 C7 44 24 20 03 00 00 00");
+    auto stats = text.find("walletStats", "48 8B 81 A8 00 00 00 48 8B DA 48 85 C0 74 60 8B 51 18 48 8B 08 E8 ?? ?? ?? ?? 48 85 C0 74 50 48 8B 40 08");
     auto find_decl_match = text.find("findDecl", "41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B C0 49 8B D4");
     auto perk = text.find("addPerk", "48 8B 17 48 8B CB E8 ?? ?? ?? ?? 88 06 45 33 C9 48 8B 17 45 33 C0 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
     auto activate_perk_match = text.find("activatePerk", "48 8B 17 45 33 C9 C6 44 24 30 01 41 B0 01 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
@@ -240,12 +250,21 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     pin_index = relative(pin_index_match + 37);
     pin_value = relative(pin_value_match + 12);
     perk_type = relative(perk_type_match + 33);
+    entity_type = relative(entity + 54);
+    notification_type = relative(notification + 33);
+    notification_menu = relative(show + 5);
+    show_notification = relative(show + 27);
+    status_type = relative(status + 33);
+    ai_event = relative(suicide + 7);
     find_decl = relative(find_decl_match + 17);
     owns_perk = relative(perk + 11);
     add_perk = relative(perk + 40);
     activate_perk = relative(activate_perk_match + 32);
     stat_id = relative(stat_id_match + 20);
     balance = relative(balance_match + 14);
+    if (stats != balance + 6) throw std::runtime_error("Unrecognized wallet reader.");
+    slot_stats = relative(balance + 0x20);
+    stat_record = relative(balance + 0x5f);
     credit = relative(credit_match + 23);
     difficulty = relative(mode + 12);
     purchase_step = relative(purchase + 54);
@@ -470,6 +489,7 @@ void Game::exit_level() {
 }
 
 Frame Game::frame() {
+    const auto previous = player;
     Frame state;
     state.save = selected_save();
     player_state = 0;
@@ -492,6 +512,13 @@ Frame Game::frame() {
         !field<bool>(player, 0x4170) && !field<int>(player, 0x5c08) &&
         !field<bool>(player, 0x19cd4) && !field<bool>(player, 0x37cc0) && field<bool>(player, 0x38208);
     if (state.playing) state.difficulty = call<int>(difficulty, map);
+    if (player != previous || !state.playing || field<bool>(player, 0x8c8)) trail.clear();
+    Position feet{}, view{};
+    if (state.playing && catalog.chapters.at(state.chapter).slayer && player_body(player, entity_origin, feet, view)) {
+        if (trail.empty() || std::hypot(feet.x - trail.back().x, feet.y - trail.back().y) > .5f)
+            trail.push_back({feet.x, feet.y, feet.z});
+        if (trail.size() > 12) trail.pop_front();
+    }
     return state;
 }
 
@@ -519,23 +546,31 @@ void Game::append_scout(Ptr text, const std::string& reward) const {
     call<Ptr>(intern, text, label.c_str());
 }
 
-void Game::toggle_noclip() {
+void Game::test_command(std::string_view name) {
     if (!player || !map) return;
-    call<void>(noclip, map, player);
-    log_line(field<bool>(player, 0x8c8) ? "Noclip on." : "Noclip off.");
+    if (name == "noclip") {
+        call<void>(noclip, map, player);
+        log_line(field<bool>(player, 0x8c8) ? "Noclip on." : "Noclip off.");
+    } else if (name == "notarget") {
+        struct { unsigned char pad[0x20]{}; int toggle = -1; } request;
+        call<void>(notarget, &request, player);
+        log_line(field<unsigned char>(player, 0x381e8) & 0x20 ? "Notarget on." : "Notarget off.");
+    } else if (name == "killai") {
+        struct Arg { uint64_t type, value, extra; };
+        Arg damage{'d'}, trap{'i'}, credit{'i'};
+        const uint64_t delay = 0;
+        int count = 0;
+        for (unsigned slot = 0; slot < 0x3ffe; ++slot) {
+            const auto actor = field(map, 0x1648 + slot * 8);
+            if (!actor || actor == player || !call<bool>(is_ai, actor) || !field(actor, 0xa8) ||
+                field(field(actor, 0xa8)) != map || (field<unsigned>(actor, 0x138) & 1)) continue;
+            if (call<bool>(post_event, actor, ai_event, &delay, &damage, &trap, &credit, 0)) ++count;
+        }
+        log_line(std::format("Killai queued for {} actors.", count));
+    }
 }
 
 namespace {
-struct Style {
-    const char* label;
-    float r, g, b;
-};
-
-constexpr Style styles[] = {
-    {"RECEIVED", .576f, .922f, 1.f}, {"SENT", .651f, .969f, .918f},
-    {"VICTORY", 1.f, .9f, .51f}, {"VERIFY", 1.f, .54f, .42f}
-};
-
 std::string hud_line(const std::string& text, size_t limit) {
     std::string result;
     for (unsigned char c : text) {
@@ -557,17 +592,38 @@ void Game::notify(const std::string& message) {
 }
 
 void Game::announce(const Notice& message) {
-    const auto text = std::format("{}  {}  /  {}", styles[message.kind].label, message.title, message.detail);
-    log_line("Item feed: " + text);
+    constexpr const char* labels[] = {"RECEIVED", "SENT", "VICTORY"};
+    const auto title = std::format("{}   {}", labels[message.kind], message.title);
+    log_line("Item feed: " + title + " / " + message.detail);
+    auto decl = call<Ptr>(find_decl, notification_type, "archipelago/item", 1);
+    auto menu = call<Ptr>(notification_menu);
+    if (!decl || !menu) {
+        log_line("HUD notification unavailable. Check Apply Mods.");
+        return;
+    }
+    {
+        std::scoped_lock guard(display);
+        feed_title = title;
+        feed_detail = message.detail;
+    }
+    call<void>(show_notification, menu, decl, decl + 0x88);
+}
+
+bool Game::feed_text(const char* path, Ptr result) {
+    if (!result || std::strncmp(path, "archipelago/", 12)) return false;
     std::scoped_lock guard(display);
-    feed.push_front({{message.kind, hud_line(message.title, 46), hud_line(message.detail, 58)}, Clock::now()});
-    if (feed.size() > 3) feed.pop_back();
+    const auto* line = !std::strcmp(path, "archipelago/feed_title") ? &feed_title :
+                       !std::strcmp(path, "archipelago/feed_detail") ? &feed_detail : nullptr;
+    if (!line || line->empty()) return false;
+    call<Ptr>(intern, result, line->c_str());
+    return true;
 }
 
 void Game::clear_notification() {
     std::scoped_lock guard(display);
     last_notice.clear();
-    feed.clear();
+    feed_title.clear();
+    feed_detail.clear();
     banner.clear();
     visible_until = {};
 }
@@ -576,31 +632,6 @@ void Game::paint(Ptr canvas) {
     std::unique_lock guard(display, std::try_to_lock);
     if (!guard || !canvas) return;
     const auto now = Clock::now();
-    while (!feed.empty() && now - feed.back().start >= std::chrono::milliseconds(4900)) feed.pop_back();
-    float top = 334.f;
-    for (const auto& card : feed) {
-        const auto& note = card.notice;
-        const auto& style = styles[note.kind];
-        const float age = std::chrono::duration<float>(now - card.start).count();
-        const float enter = std::clamp(age / .18f, 0.f, 1.f);
-        const float alpha = enter * std::clamp((4.9f - age) / .65f, 0.f, 1.f);
-        const float left = 84.f - 22.f * (1.f - enter) * (1.f - enter);
-        const float accent[]{style.r, style.g, style.b, alpha};
-        const float white[]{.988f, 1.f, 1.f, alpha};
-        const float context[]{.843f, .945f, .941f, alpha};
-        const float ink[]{0.f, 0.f, 0.f, alpha * .92f};
-        auto draw = [&](float x, float y, const char* line, const float* color, float scale) {
-            call<void>(draw_string, canvas, x - 1.f, y - 1.f, line, ink, true, scale);
-            call<void>(draw_string, canvas, x + 2.f, y + 2.f, line, ink, true, scale);
-            call<void>(draw_string, canvas, x, y, line, color, true, scale);
-        };
-        draw(left, top, style.label, accent, 1.35f);
-        const char* symbol = note.kind == Notice::received ? "+" : note.kind == Notice::sent ? ">" : "!";
-        draw(left - 31.f, top + 24.f, symbol, accent, 2.05f);
-        draw(left, top + 24.f, note.title.c_str(), white, 2.05f);
-        draw(left, top + 60.f, note.detail.c_str(), context, 1.35f);
-        top += 105.f * enter;
-    }
     if (banner.empty() || now >= visible_until) return;
     constexpr float shadow[]{0.f, 0.f, 0.f, 1.f};
     constexpr float color[]{0.65f, 1.f, 0.86f, 1.f};
@@ -628,11 +659,34 @@ bool Game::restore(const Action& action) {
     return apply(action) == Result::applied;
 }
 
-Result Game::verify_credit(const Action& action) {
-    const int after = wallet(player, {action.key, action.amount});
-    if (after == credit_before && Clock::now() < credit_deadline) return Result::pending;
-    log_line(std::format("Shrine {} +{}: {} -> {}.", action.key, action.amount, credit_before, after));
-    return after == credit_before + action.amount ? Result::applied : Result::uncertain;
+int Game::settled_balance(const Action& action) {
+    if (!player || !map || !field(player, 0xa8) || field(field(player, 0xa8)) != map) return -1;
+    auto slot = call<Ptr>(slot_stats, map, field<int>(player, 0x18));
+    if (!slot || !field(slot, 8) || !field(field(slot, 8), 8)) return -1;
+    auto stats = field(field(slot, 8), 8) + 0x18c0;
+    Stat stat{};
+    call<void>(stat_id, &stat, action.key.c_str());
+    if (!stat.hash || !stat.name || !field(stats)) return -1;
+    auto lock = reinterpret_cast<CRITICAL_SECTION*>(stats + 0xa8);
+    if (!TryEnterCriticalSection(lock)) return -1;
+    auto record = call<Ptr>(stat_record, stats, &stat.hash);
+    auto table = field(stats, 0x10), queue = field(stats, 0x70);
+    int value = -1;
+    // the wallet excludes positive adjustments still in the stat queue
+    if (table && queue && record >= table && (record - table) % 0x58 == 0) {
+        auto index = (record - table) / 0x58;
+        if (index < field<int>(field(stats), 0x210) && !field<int>(queue, index * 8 + 4))
+            value = call<int>(balance, player, &stat);
+    }
+    LeaveCriticalSection(lock);
+    if (value < 0) return -1;
+    auto pending = pending_credits.find(action.key);
+    if (pending != pending_credits.end()) {
+        if (value == pending->second.before && Clock::now() < pending->second.deadline) return -1;
+        log_line(std::format("Shrine {}: {} -> {}.", action.key, pending->second.before, value));
+        pending_credits.erase(pending);
+    }
+    return value;
 }
 
 Result Game::apply(const Action& action) {
@@ -647,6 +701,46 @@ Result Game::apply(const Action& action) {
         return call<bool>(give, player, key, "1") ? Result::applied : Result::retry;
     case Action::ammo:
         return call<bool>(give, player, "ammo", "1") ? Result::applied : Result::retry;
+    case Action::supply:
+    case Action::drain:
+        // a full or empty pool still consumes the receipt
+        call<bool>(give, player, key, std::to_string(action.amount).c_str());
+        return Result::applied;
+    case Action::powerup: {
+        auto effect = call<Ptr>(find_decl, status_type, key, 1);
+        if (!effect || !call<Ptr>(method(player, 0x1168), player)) return Result::retry;
+        struct { unsigned char pad[0x20]{}; Ptr decl; } request{{}, effect};
+        call<void>(gain_status, &request, player);
+        return Result::applied;
+    }
+    case Action::enemy: {
+        Position feet{}, view{};
+        if (Clock::now() < next_spawn || !player_body(player, entity_origin, feet, view) ||
+            !field(map, 0x255b58) || !field(player, 0xa8) || field(field(player, 0xa8)) != map) return Result::retry;
+        // choose ground the Slayer just crossed instead of guessing through a wall
+        auto spot = std::find_if(trail.rbegin(), trail.rend(), [&](const Footprint& p) {
+            const auto distance = std::hypot(feet.x - p.x, feet.y - p.y);
+            return distance >= 3.f && distance <= 6.f && std::abs(feet.z - p.z) < .55f;
+        });
+        if (spot == trail.rend()) return Result::retry;
+        auto decl = call<Ptr>(find_decl, entity_type, key, 1);
+        if (!decl || !field(decl, 0x108)) return Result::retry;
+        struct Spawn {
+            Ptr pad[2], owner, unused;
+            Footprint position;
+            Ptr decl;
+            unsigned handle = 0x1fffffe;
+            Ptr actor;
+        } request{};
+        static_assert(offsetof(Spawn, decl) == 0x30);
+        request.owner = field(player, 0xa8);
+        request.position = *spot;
+        request.decl = decl;
+        call<void>(spawn_entity, &request, player);
+        next_spawn = Clock::now() + std::chrono::seconds(4);
+        trail.clear();
+        return Result::applied;
+    }
     case Action::block: {
         auto shell = field(player, 0x369e0);
         if (!shell) return Result::retry;
@@ -667,14 +761,13 @@ Result Game::apply(const Action& action) {
         return Result::applied;
     }
     case Action::currency: {
+        const int before = settled_balance(action);
+        if (before < 0) return Result::retry;
         Stat stat{};
         call<void>(stat_id, &stat, key);
         if (!stat.hash || !stat.name) return Result::retry;
-        credit_before = call<int>(balance, player, &stat);
-        if (credit_before < 0) return Result::retry;
+        pending_credits[action.key] = {before, Clock::now() + std::chrono::seconds(3)};
         call<void>(credit, player, &stat, action.amount, false, -1);
-        // the game queues stat changes until its next update
-        credit_deadline = Clock::now() + std::chrono::seconds(3);
         return Result::pending;
     }
     case Action::sigil: {

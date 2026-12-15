@@ -30,7 +30,7 @@ void store(const fs::path& file, const Json& value);
 std::string component(std::string_view name);
 
 struct Action {
-    enum Kind { give, perk, activate, currency, block, sigil, ammo, unlock } kind;
+    enum Kind { give, perk, activate, currency, block, sigil, ammo, unlock, supply, powerup, enemy, drain } kind;
     std::string key;
     int amount = 1;
 };
@@ -107,13 +107,13 @@ struct Frame {
 };
 enum class Result { applied, retry, pending, uncertain };
 struct Notice {
-    enum Kind { received, sent, victory, review } kind;
+    enum Kind { received, sent, victory } kind;
     std::string title, detail;
     size_t index = size_t(-1);
 };
 struct Engine {
     virtual Result apply(const Action& action) = 0;
-    virtual Result verify_credit(const Action&) { return Result::uncertain; }
+    virtual int settled_balance(const Action&) = 0;
     virtual bool restore(const Action&) { return true; }
     virtual void notify(const std::string& message) = 0;
     virtual void announce(const Notice& message) { notify(message.title); }
@@ -146,6 +146,7 @@ public:
     bool goal() const;
     bool accessible(int number) const;
     bool owns(const std::string& name) const;
+    int previous_balance(const std::string& stat) const;
     int destination() const;
     const std::string& reserved_save() const { return reservation; }
     bool reserve(const std::string& native, bool occupied);
@@ -158,8 +159,7 @@ private:
     uintptr_t last_player = 0;
     int last_chapter = 0;
     bool restore = true;
-    int verifying_credit = -1;
-    std::set<size_t> reviews;
+    std::map<size_t, int> credit_targets, observed_balances;
     std::map<size_t, Clock::time_point> retries;
     Clock::time_point suppress_until{}, next_try{}, next_mission{}, next_notice{};
     void save() const;
@@ -172,6 +172,7 @@ private:
     void missions(const Chapter& chapter, Engine& engine);
     bool applied(size_t index) const;
     void complete(size_t index);
+    void reconcile_credits(Engine& engine);
     void deliver(int chapter, Engine& engine);
 };
 

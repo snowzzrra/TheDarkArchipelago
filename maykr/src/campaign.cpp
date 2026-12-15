@@ -34,6 +34,7 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
             }
             if (!held.is_array()) throw std::runtime_error("Invalid recovery list.");
             progress = saved.get<Progress>();
+            if (saved.contains("credit_targets")) saved.at("credit_targets").get_to(credit_targets);
             if (progress.next > progress.history.size() ||
                 !std::ranges::all_of(progress.uncertain, [&](size_t i) { return progress.steps.contains(i); }) ||
                 !std::ranges::includes(locations, progress.local) ||
@@ -49,6 +50,10 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
             for (const auto& [index, step] : progress.steps)
                 if (applied(index) || step >= catalog.items.at(progress.history.at(index).item).actions.size())
                     throw std::runtime_error("Invalid delivery step.");
+            for (auto [index, target] : credit_targets)
+                if (!progress.uncertain.contains(index) || target < 0 ||
+                    delivery(index, progress.steps.at(index)).kind != Action::currency)
+                    throw std::runtime_error("Invalid pending credit.");
             if (!progress.save.empty()) {
                 if (owns_save(progress.save)) reservation = progress.save;
                 else progress.save.clear();
@@ -78,7 +83,7 @@ Campaign::~Campaign() { CloseHandle(lock); }
 
 void Campaign::save() const {
     Json saved = progress;
-    // older clients can safely resume a single interrupted delivery
+    if (!credit_targets.empty()) saved["credit_targets"] = credit_targets;
     if (progress.uncertain.size() <= 1)
         saved["uncertain"] = progress.uncertain.empty() ? -1 : int64_t(*progress.uncertain.begin());
     store(file, {{"room", identity(room)}, {"progress", std::move(saved)}});
@@ -102,7 +107,7 @@ bool Campaign::reserve(const std::string& native, bool occupied) {
     if (!reservation.empty() && !selected(native) && reservation != "simulation" && owns_save(reservation))
         fs::remove(reservation_path(reservation));
     progress.save.clear();
-    verifying_credit = -1;
+    observed_balances.clear();
     reservation = native;
     restore = true;
     return true;
@@ -211,15 +216,13 @@ void Campaign::signal(const Frame& frame, const std::string& command, int spent)
     if (!ready || !frame.chapter || frame.save.empty()) return;
     confirm(frame);
     if (frame.save != progress.save || !accessible(frame.chapter)) return;
-    if (command.starts_with("tda_recover ") && verifying_credit < 0) {
+    if (command.starts_with("tda_recover ")) {
         for (auto i : progress.uncertain) {
             const auto prefix = "tda_recover " + std::to_string(i) + " ";
             if (command != prefix + "applied" && command != prefix + "retry") continue;
             progress.uncertain.erase(i);
-            reviews.erase(i);
-            std::erase_if(notices, [&](const Notice& notice) {
-                return notice.kind == Notice::review && notice.index == i;
-            });
+            credit_targets.erase(i);
+            observed_balances.erase(i);
             if (command == prefix + "applied") complete(i);
             save();
             return;
@@ -240,6 +243,13 @@ void Campaign::signal(const Frame& frame, const std::string& command, int spent)
 
 void Campaign::record(Id id) {
     if (!progress.local.insert(id).second) return;
+    if (auto price = catalog.prices.find(id); price != catalog.prices.end()) {
+        for (auto& [index, target] : credit_targets) {
+            if (delivery(index, progress.steps.at(index)).key != price->second.stat) continue;
+            target = std::max(0, target - price->second.amount);
+            observed_balances.erase(index);
+        }
+    }
     if (!reported.contains(id)) {
         progress.pending.insert(id);
     }
@@ -295,12 +305,63 @@ bool Campaign::restore_inventory(int chapter, Engine& engine) const {
         for (size_t step = 0; step < count; ++step) {
             auto action = delivery(i, step);
             // a checkpoint can predate the unlock, but spent items must stay spent
-            if (action.kind == Action::currency || action.kind == Action::sigil ||
-                action.kind == Action::ammo || action.key.starts_with("ammo/")) continue;
+            if (action.kind != Action::perk && action.kind != Action::activate && action.kind != Action::block &&
+                action.kind != Action::unlock && (action.kind != Action::give || action.key.starts_with("ammo/"))) continue;
             if (!engine.restore(action)) restored = false;
         }
     }
     return restored;
+}
+
+int Campaign::previous_balance(const std::string& stat) const {
+    int total = 0;
+    for (size_t i = 0; i < progress.history.size(); ++i) {
+        if (!applied(i)) continue;
+        for (const auto& action : catalog.items.at(progress.history[i].item).actions)
+            if (action.kind == Action::currency && action.key == stat) total += action.amount;
+    }
+    for (auto id : progress.local) {
+        auto price = catalog.prices.find(id);
+        if (price != catalog.prices.end() && price->second.stat == stat) total -= price->second.amount;
+    }
+    return total;
+}
+
+void Campaign::reconcile_credits(Engine& engine) {
+    for (auto i : progress.uncertain) {
+        auto action = delivery(i, progress.steps.at(i));
+        if (action.kind != Action::currency) continue;
+        auto target = credit_targets.find(i);
+        if (target == credit_targets.end()) {
+            // reconstruct a missing snapshot from paid checks and delivered receipts
+            target = credit_targets.emplace(i, std::max(0, previous_balance(action.key) + action.amount)).first;
+            save();
+        }
+        const int balance = engine.settled_balance(action);
+        if (balance < 0) {
+            observed_balances.erase(i);
+            continue;
+        }
+        if (balance < target->second) {
+            auto [last, first] = observed_balances.try_emplace(i, balance);
+            if (first || last->second != balance) {
+                last->second = balance;
+                continue;
+            }
+            // a checkpoint can also roll back unrelated funds
+            action.amount = std::min(action.amount, target->second - balance);
+            target->second = balance + action.amount;
+            observed_balances.erase(i);
+            save();
+            if (engine.apply(action) != Result::applied) return;
+        }
+        credit_targets.erase(i);
+        observed_balances.erase(i);
+        progress.uncertain.erase(i);
+        complete(i);
+        save();
+        return;
+    }
 }
 
 void Campaign::deliver(int chapter, Engine& engine) {
@@ -310,14 +371,19 @@ void Campaign::deliver(int chapter, Engine& engine) {
             if (Clock::now() < retry->second) return false;
             retries.erase(retry);
         }
+        const auto action = delivery(i, progress.steps.contains(i) ? progress.steps.at(i) : 0);
+        if (action.kind == Action::currency) {
+            const int before = engine.settled_balance(action);
+            if (before < 0) return false;
+            credit_targets[i] = before + action.amount;
+        }
         progress.steps.try_emplace(i, 0);
-        const auto action = delivery(i, progress.steps.at(i));
         // a crash after the effect needs a save check before we can retry it
         progress.uncertain.insert(i);
         save();
         const auto result = engine.apply(action);
-        if (result == Result::pending) verifying_credit = static_cast<int>(i);
         if (result == Result::pending || result == Result::uncertain) return true;
+        credit_targets.erase(i);
         progress.uncertain.erase(i);
         if (result == Result::applied) complete(i);
         else if (!progress.steps.at(i)) progress.steps.erase(i);
@@ -350,7 +416,7 @@ void Campaign::deliver(int chapter, Engine& engine) {
         const auto& item = catalog.items.at(receipt.item);
         if (item.chapter && chapter != item.chapter) continue;
         if (std::ranges::any_of(item.needs, [&](const auto& name) { return !owns(name); })) continue;
-        if (item.family == "currency" && std::ranges::any_of(progress.uncertain, [&](size_t held) {
+        if (item.actions.front().kind == Action::currency && std::ranges::any_of(progress.uncertain, [&](size_t held) {
             auto action = delivery(held, progress.steps.at(held));
             return action.kind == Action::currency && action.key == item.actions.front().key;
         })) continue;
@@ -370,7 +436,7 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     confirm(frame);
     const bool bound = !frame.save.empty() && frame.save == progress.save;
     if (!bound || last_chapter != frame.chapter || last_player != frame.player) {
-        verifying_credit = -1;
+        observed_balances.clear();
         last_chapter = frame.chapter;
         last_player = frame.player;
         restore = true;
@@ -392,33 +458,16 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     if ((frame.playing || goal()) && !notices.empty() && now >= next_notice) {
         engine.announce(notices.front());
         notices.pop_front();
-        next_notice = now + std::chrono::milliseconds(1650);
-    }
-    if (verifying_credit >= 0) {
-        const size_t i = verifying_credit;
-        const auto result = engine.verify_credit(delivery(i, progress.steps.at(i)));
-        if (result != Result::pending) verifying_credit = -1;
-        if (result == Result::applied) {
-            progress.uncertain.erase(i);
-            complete(i);
-            save();
-        }
+        next_notice = now + std::chrono::milliseconds(2800);
     }
     const bool playable = frame.playing && accessible(frame.chapter) && catalog.chapters.at(frame.chapter).slayer;
-    const bool can_try = now >= next_try && verifying_credit < 0;
+    const bool can_try = now >= next_try;
     // retry missing gear independently of pending receipts
     if (playable && restore && can_try) {
         restore = !restore_inventory(frame.chapter, engine);
         if (restore) next_try = now + std::chrono::seconds(2);
     }
-    if (playable) {
-        for (auto i : progress.uncertain) {
-            if (int(i) == verifying_credit) continue;
-            if (!reviews.insert(i).second) continue;
-            const auto& item = catalog.items.at(progress.history.at(i).item);
-            notices.push_back({Notice::review, item.name, "Verify inventory  /  tda_recover " + std::to_string(i) + " applied or retry", i});
-        }
-    }
+    if (playable) reconcile_credits(engine);
     last_prompt.clear();
     if (!playable) {
         incoming = {};

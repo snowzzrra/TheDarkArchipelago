@@ -46,10 +46,27 @@ Item decode(const Json& entry) {
     else if (item.family == "secret_key") add(Action::give, key);
     else if (item.family == "life_sigil") add(Action::sigil, key);
     else if (item.family == "ammo") add(Action::ammo, key);
-    else if (item.family == "upgrade") {
+    else if (item.family == "supply") {
+        add(Action::supply, key);
+        item.actions.back().amount = entry.at("amount");
+        if (item.actions.back().amount <= 0) throw std::runtime_error("Invalid supply amount.");
+    } else if (item.family == "drain") {
+        for (const auto& [pool, amount] : entry.at("pools").items()) {
+            if (!pool.starts_with("ammo/") || amount.get<int>() <= 0) throw std::runtime_error("Invalid ammo drain.");
+            item.actions.push_back({Action::drain, pool, -amount.get<int>()});
+        }
+        if (item.actions.empty()) throw std::runtime_error("Missing ammo pools.");
+    } else if (item.family == "powerup") {
+        for (const auto& effect : entry.at("effects")) add(Action::powerup, effect);
+        if (item.actions.empty()) throw std::runtime_error("Missing power-up effects.");
+    } else if (item.family == "enemy") {
+        if (key != "ai/fodder/imp" && key != "ai/fodder/soldier_blaster")
+            throw std::runtime_error("Unsupported enemy trap.");
+        add(Action::enemy, key);
+    } else if (item.family == "upgrade") {
         for (const auto& perk : entry.at("perks")) add(item.actions.empty() ? Action::activate : Action::perk, perk);
         if (item.actions.empty()) throw std::runtime_error("Empty upgrade.");
-    } else if (item.family != "chapter_access" && item.family != "currency")
+    } else if (item.family != "chapter_access" && item.family != "currency" && item.family != "bonus_gold")
         throw std::runtime_error("Unsupported item action for " + item.name);
     return item;
 }
@@ -76,7 +93,6 @@ Catalog::Catalog(const fs::path& file) {
         if (!checks.emplace(std::make_pair(chapter, command), data.at("id").get<Id>()).second)
             throw std::runtime_error("Ambiguous location command.");
     };
-    for (const auto& entry : campaign->at("items")) item(entry);
     std::map<std::string, std::string> wallets;
     for (const auto& currency : campaign->at("currencies")) {
         wallets.emplace(currency.at("name"), currency.at("stat"));
@@ -84,6 +100,11 @@ Catalog::Catalog(const fs::path& file) {
             item(pack).actions.push_back({Action::currency, currency.at("stat"), pack.at("amount")});
     }
 
+    for (const auto& entry : campaign->at("items")) {
+        auto& data = item(entry);
+        if (data.family == "bonus_gold")
+            data.actions.push_back({Action::currency, wallets.at(entry.at("key").get<std::string>()), entry.at("amount")});
+    }
     for (const auto& chapter : campaign->at("chapters")) {
         int n = chapter.at("number");
         if (n > campaign->at("published_through").get<int>()) continue;
