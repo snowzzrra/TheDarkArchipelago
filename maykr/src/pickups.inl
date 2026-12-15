@@ -118,14 +118,15 @@ bool player_body(Ptr actor, Ptr origin, Position& feet, Position& view) {
     } __except(entity_fault(GetExceptionCode())) { return false; }
 }
 
+constexpr float pickup_radius = .8f;
+
 bool overlaps(Ptr prop, Ptr origin, const Position& feet, const Position& view) {
     __try {
         if (!prop || !armed(prop) || !field(prop, 0x158) || !field(field(prop, 0x158), 0x150)) return false;
         Position pos{};
         if (!body_position(prop, origin, pos)) return false;
         const float dx = feet.x - pos.x, dy = feet.y - pos.y;
-        // keep adjacent gold checks separate even when their rotating logos overlap
-        return dx * dx + dy * dy <= .55f * .55f && feet.z <= pos.z + 2.1f &&
+        return dx * dx + dy * dy <= pickup_radius * pickup_radius && feet.z <= pos.z + 2.1f &&
             view.z >= pos.z + .5f && view.z <= pos.z + 2.35f;
     } __except(entity_fault(GetExceptionCode())) { return false; }
 }
@@ -166,15 +167,20 @@ const Game::Pickup* Game::contact(const Frame& frame, const Campaign& campaign) 
     }
     Position feet{}, view{};
     if (!player_body(player, entity_origin, feet, view)) return nullptr;
+    Pickup* closest = nullptr;
+    float best = pickup_radius * pickup_radius;
     for (auto& item : pickups) {
-        if (std::abs(feet.x - item.x) > .6f || std::abs(feet.y - item.y) > .6f) continue;
+        const float dx = feet.x - item.x, dy = feet.y - item.y;
+        const float distance = dx * dx + dy * dy;
+        if (distance > best) continue;
         if (now < item.retry || !available(item.id)) continue;
         if (overlaps(current_prop(map, item), physics_origin, feet, view)) {
-            item.retry = now + std::chrono::milliseconds(450);
-            return &item;
+            closest = &item;
+            best = distance;
         }
     }
-    return nullptr;
+    if (closest) closest->retry = now + std::chrono::milliseconds(450);
+    return closest;
 }
 
 bool Game::collect(const Pickup& item, bool (*take)(Ptr, Ptr, bool)) const {
