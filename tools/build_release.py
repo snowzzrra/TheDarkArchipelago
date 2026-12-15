@@ -2,14 +2,13 @@ import argparse
 import json
 import re
 import subprocess
-import sys
 import tempfile
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 import build_content
-import stage_logo
+import build_logo
 
 WORLD = "doom_the_dark_ages"
 OUTPUT = build_content.ROOT / "build" / "release"
@@ -17,10 +16,18 @@ OBJ = build_content.ROOT.parent / "DoomEternal-AP-Mod/assets/source/archipelago_
 APPLY = r"""@echo off
 setlocal
 cd /d "%~dp0" || exit /b 1
+for %%F in (AtlanModLoader.exe StageLogo.exe ArchipelagoLogo.lwo) do (
+    if not exist ".\%%F" (
+        echo Missing %%F in the game folder. Check the Atlan and Archipelago installation.
+        pause
+        exit /b 1
+    )
+)
 set "stamp=.archipelago-%RANDOM%-%RANDOM%.tmp"
 type nul > "%stamp%" || exit /b 1
 ".\AtlanModLoader.exe" --nolaunch --gamedir "%CD%"
 if errorlevel 1 goto failed
+echo Installing and verifying the 3D Archipelago pickup...
 ".\StageLogo.exe" --since "%stamp%"
 if errorlevel 1 goto failed
 del "%stamp%"
@@ -31,19 +38,6 @@ echo Apply Mods failed. Check the error above and modloader_log.txt before launc
 pause
 exit /b 1
 """
-
-
-def build_helper(stage, obj, game):
-    model = stage / "logo.atdb"
-    model.write_bytes(stage_logo.build_model(obj, game))
-    args = [sys.executable, "-m", "PyInstaller", "--onefile", "--noupx", "--name", "StageLogo",
-            "--distpath", stage, "--workpath", stage / "freeze", "--specpath", stage,
-            "--add-data", f"{model};."]
-    for key in (stage_logo.ASSET, stage_logo.MATERIAL_DECL):
-        path = Path(key[1].removeprefix("generated/"))
-        args.extend(["--add-data", f"{stage_logo.FILES / path};{path.parent}"])
-    subprocess.run([*args, Path(stage_logo.__file__).resolve()], cwd=stage, check=True)
-    return read_required(stage / "StageLogo.exe")
 
 
 def read_required(path):
@@ -70,6 +64,7 @@ def check_world(data, catalog, version):
 
 def build(version, extract, packager, maykr_build, apworld, output, gamedir=None, logo_obj=OBJ):
     dll = read_required(maykr_build / "winmm.dll")
+    helper = read_required(maykr_build / "StageLogo.exe")
     catalog = read_required(maykr_build / "catalog.json")
     world = read_required(apworld)
     check_world(world, catalog, version)
@@ -77,14 +72,15 @@ def build(version, extract, packager, maykr_build, apworld, output, gamedir=None
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as temp:
         stage = Path(temp)
-        build_content.build(extract.resolve(), packager.resolve(), stage, gamedir)
+        logo = stage / "logo"
+        model = build_logo.build(logo_obj, gamedir or packager.parent, logo)
+        build_content.build(extract.resolve(), packager.resolve(), stage, gamedir, logo)
         mod = stage / build_content.MOD
         manifest = (mod / "darkagesmod.txt").read_text("utf-8")
         match = re.search(r'^\s*version\s*=\s*"([\w.+-]+)"', manifest, re.MULTILINE)
         if not match or match[1] != version:
             raise ValueError(f"The version in darkagesmod.txt must match {version}.")
 
-        helper = build_helper(stage, logo_obj, gamedir or packager.parent)
         archive = stage / f"DOOM-The-Dark-Ages-Archipelago-{version}.zip"
         with ZipFile(archive, "w", ZIP_DEFLATED) as package:
             for path in sorted(mod.rglob("*")):
@@ -92,6 +88,7 @@ def build(version, extract, packager, maykr_build, apworld, output, gamedir=None
                     package.write(path, Path("mods") / path.relative_to(stage))
             package.writestr("Apply Mods.cmd", APPLY.replace("\n", "\r\n"))
             package.writestr("StageLogo.exe", helper)
+            package.write(model, "ArchipelagoLogo.lwo")
             package.writestr("ModLoaderSettings.txt", ":NOLAUNCH=1\r\n")
             package.writestr("winmm.dll", dll)
             package.writestr("catalog.json", catalog)
@@ -106,7 +103,8 @@ def main():
     parser.add_argument("--extract", type=Path, required=True, help="Atlan Resource Extractor output")
     parser.add_argument("--packager", type=Path, required=True, help="Atlan Mod Packager executable")
     parser.add_argument("--gamedir", type=Path, help="Game directory if the Packager is installed elsewhere")
-    parser.add_argument("--maykr-build", type=Path, required=True, help="Folder containing winmm.dll and catalog.json")
+    parser.add_argument("--maykr-build", type=Path, required=True,
+                        help="Folder containing winmm.dll, StageLogo.exe and catalog.json")
     parser.add_argument("--apworld", type=Path, required=True, help="Path to doom_the_dark_ages.apworld")
     parser.add_argument("--logo-obj", type=Path, default=OBJ, help="Prepared Archipelago OBJ beside its atlas")
     parser.add_argument("--output", type=Path, default=OUTPUT, help="Destination folder (default: build/release)")

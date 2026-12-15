@@ -247,7 +247,7 @@ def assemble(extract, mod):
             raise ValueError(f"{path.relative_to(recipes)}: {error}") from error
 
 
-def build(extract, packager, output, gamedir=None):
+def build(extract, packager, output, gamedir=None, logo=None):
     if not packager.is_file():
         raise ValueError(f"Atlan Mod Packager not found: {packager}")
     if not packager.with_name("oo2core_9_win64.dll").is_file():
@@ -256,6 +256,8 @@ def build(extract, packager, output, gamedir=None):
     with tempfile.TemporaryDirectory(dir=output) as temp:
         mod = Path(temp) / MOD
         assemble(extract, mod)
+        if logo:
+            shutil.copytree(logo / "image", mod / "image", dirs_exist_ok=True)
         archive = mod.with_suffix(".zip")
         command = [packager, "--input", mod, "--output", archive]
         if gamedir:

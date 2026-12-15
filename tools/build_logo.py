@@ -3,6 +3,7 @@
 import argparse
 import ctypes
 import hashlib
+import re
 from math import hypot
 from pathlib import Path
 from struct import pack, unpack
@@ -12,6 +13,8 @@ FILES = ROOT / "content" / "files"
 OUTPUT = ROOT / "build" / "logo"
 PICKUP = "art/pickups/archipelago"
 MATERIAL = f"{PICKUP}/logo"
+ALBEDO = f"image/{PICKUP}/archipelago_logo_atlas.tga$streamed$mtlkind=albedo~FMT_BC1_SRGB~TMK_ALBEDO"
+BLOOM = f"image/{PICKUP}/logo_e.tga$bc1srgb$streamed$mtlkind=bloommask~FMT_BC1_SRGB~TMK_BLOOMMASK"
 HEIGHT = 1.60
 LIFT = 0.50 + HEIGHT / 2
 KRAKEN = 8
@@ -165,18 +168,22 @@ def encode(obj, gamedir, material):
     return header + entry + model + stream, vertices, indices
 
 
-def build(obj, gamedir):
-    material = (FILES / f"decls/material2/{MATERIAL}.decl").read_bytes()
-    atdb, vertices, indices = encode(obj, gamedir, material)
+def build(obj, gamedir, output=OUTPUT):
     atlas = (obj.parent / "archipelago_logo_atlas.png").read_bytes()
-    images = OUTPUT / "image" / PICKUP
-    images.mkdir(parents=True, exist_ok=True)
-    (images / "archipelago_logo_atlas.tga$streamed$mtlkind=albedo~FMT_BC1_SRGB~TMK_ALBEDO").write_bytes(atlas)
-    (images / "logo_e.tga$bc1srgb$streamed$mtlkind=bloommask~FMT_BC1_SRGB~TMK_BLOOMMASK").write_bytes(atlas)
-    target = OUTPUT / f"model/{MATERIAL}.lwo"
+    if atlas != (FILES / ALBEDO).read_bytes():
+        raise ValueError("The OBJ atlas differs from the AP pickup atlas")
+    material = (FILES / f"decls/material2/{MATERIAL}.decl").read_bytes()
+    material = re.sub(rb"\s*multiblendalbedoscale\s*=\s*\{[^{}]*\}", b"", material)
+    material = material.replace(b"surfaceemissivescale = 2;", b"surfaceemissivescale = 0.5;")
+    atdb, vertices, indices = encode(obj, gamedir, material)
+    for image in (ALBEDO, BLOOM):
+        (output / image).parent.mkdir(parents=True, exist_ok=True)
+        (output / image).write_bytes(atlas)
+    target = output / f"model/{MATERIAL}.lwo"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(atdb)
     print(f"Built {target} ({vertices} vertices, {indices // 3} triangles)")
+    return target
 
 
 if __name__ == "__main__":
