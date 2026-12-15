@@ -33,6 +33,8 @@ if(CMAKE_GENERATOR MATCHES "Ninja")
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine.h")
     set_property(SOURCE src/engine.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pickups.inl")
+    set_property(SOURCE tools/stage_logo.cpp tools/atlan_banks.cpp
+        APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/atlan_banks.h")
 endif()
 add_library(maykr STATIC ${MAYKR_SOURCES})
 target_include_directories(maykr PUBLIC src PRIVATE third_party/apclientpp third_party/wswrap/include
@@ -49,6 +51,14 @@ add_library(winmm SHARED bootstrap/proxy.cpp src/engine.cpp src/hooks.cpp)
 target_link_libraries(winmm PRIVATE maykr minhook)
 add_executable(maykr-client tools/client.cpp)
 target_link_libraries(maykr-client PRIVATE maykr)
+add_executable(StageLogo tools/stage_logo.cpp tools/atlan_banks.cpp tools/logo_decls.rc)
+target_link_libraries(StageLogo PRIVATE nlohmann_json::nlohmann_json)
+set(logo_decls "${CMAKE_CURRENT_SOURCE_DIR}/../content/files/decls")
+target_include_directories(StageLogo PRIVATE "${logo_decls}")
+foreach(type modelasset material2)
+    set_property(SOURCE tools/logo_decls.rc APPEND PROPERTY OBJECT_DEPENDS
+        "${logo_decls}/${type}/art/pickups/archipelago/logo.decl")
+endforeach()
 
 enable_testing()
 add_executable(maykr-tests EXCLUDE_FROM_ALL tests/campaign.cpp ${MAYKR_SOURCES})
@@ -60,14 +70,14 @@ foreach(scenario checks delivery isolation purchases recovery victory)
     set_tests_properties(${scenario} PROPERTIES TIMEOUT 30)
 endforeach()
 
-set_target_properties(winmm maykr-client PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
+set_target_properties(winmm maykr-client StageLogo PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
 add_custom_target(maykr-catalog
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/$<CONFIG>"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MAYKR_CATALOG}" "${CMAKE_BINARY_DIR}/$<CONFIG>/catalog.json"
     VERBATIM)
 add_dependencies(winmm maykr-catalog)
 add_dependencies(maykr-client maykr-catalog)
-install(TARGETS winmm RUNTIME DESTINATION .)
+install(TARGETS winmm StageLogo RUNTIME DESTINATION .)
 install(FILES "${MAYKR_CATALOG}" DESTINATION .)
 install(FILES ${mh}/LICENSE.txt ${mh}/NOTICE DESTINATION licenses/minhook)
 foreach(dep apclientpp wswrap)
