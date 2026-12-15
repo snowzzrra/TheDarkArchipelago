@@ -114,7 +114,7 @@ void Campaign::acknowledge(const std::set<Id>& checked) {
 
 void Campaign::reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked) {
     auto& history = progress.history;
-    if (first > history.size() || (!first && items.size() < history.size()))
+    if (first > history.size())
         throw std::runtime_error("Server history is shorter than this campaign.");
     for (size_t i = 0; i < items.size(); ++i) {
         if (!catalog.items.contains(items[i].item))
@@ -128,6 +128,19 @@ void Campaign::reconcile(size_t first, const std::vector<Receipt>& items, const 
                 throw std::runtime_error("Starting inventory does not match the room.");
     }
     const auto old = history.size();
+    if (!first && items.size() < old) {
+        // a server autosave can predate local checks whose rewards have not started
+        std::set<Id> missing;
+        for (size_t i = items.size(); i < old; ++i) {
+            const auto& r = history[i];
+            if (applied(i) || progress.steps.contains(i) || r.player != room.player ||
+                !progress.local.contains(r.location) || checked.contains(r.location) ||
+                !missing.insert(r.location).second)
+                throw std::runtime_error("Server history is shorter than this campaign.");
+        }
+        history.resize(items.size());
+        progress.pending.insert(missing.begin(), missing.end());
+    }
     for (size_t i = old; i < first + items.size(); ++i) history.push_back(items[i - first]);
     if (old != history.size()) save();
     acknowledge(checked);
@@ -149,13 +162,15 @@ bool Campaign::accessible(int number) const {
     const auto& chapters = options.at("chapters");
     auto current = std::find(chapters.begin(), chapters.end(), number);
     if (current == chapters.end()) return false;
+    if (progress.finished.contains(number)) return true;
     const auto& starts = options.at("starting_chapters");
     if (std::find(starts.begin(), starts.end(), number) != starts.end()) return true;
     if (options.at("chapter_order") != "chapter_access")
         return current != chapters.begin() && progress.finished.contains((current - 1)->get<int>());
     if (number == chapters.back() && !options.at("goal_chapter_as_item").get<bool>())
         return std::all_of(chapters.begin(), current, [&](int n) { return progress.finished.contains(n); });
-    return owns(catalog.items.at(catalog.chapters.at(number).access).name);
+    const auto access = catalog.chapters.at(number).access;
+    return std::ranges::find(progress.history, access, &Receipt::item) != progress.history.end();
 }
 
 int Campaign::destination() const {
@@ -346,6 +361,11 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         else prompt("Load " + reservation + " to play this campaign.");
         return;
     }
+    if ((frame.playing || goal()) && !notices.empty() && now >= next_notice) {
+        engine.announce(notices.front());
+        notices.pop_front();
+        next_notice = now + std::chrono::seconds(3);
+    }
     if (verifying_credit) {
         const auto i = progress.uncertain;
         const auto result = engine.verify_credit(delivery(i, progress.steps.at(i)));
@@ -357,7 +377,15 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
             save();
         }
     }
+    const bool playable = frame.playing && accessible(frame.chapter) && catalog.chapters.at(frame.chapter).slayer;
+    const bool can_try = now >= next_try;
+    // retry missing gear independently of pending receipts
+    if (playable && restore && can_try) {
+        restore = !restore_inventory(frame.chapter, engine);
+        if (restore) next_try = now + std::chrono::seconds(2);
+    }
     if (progress.uncertain >= 0) {
+        if (now < next_notice) return;
         const auto i = progress.uncertain;
         const auto& item = catalog.items.at(progress.history.at(i).item);
         auto name = item.name;
@@ -367,12 +395,7 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         return;
     }
     last_prompt.clear();
-    if ((frame.playing || goal()) && !notices.empty() && now >= next_notice) {
-        engine.announce(notices.front());
-        notices.pop_front();
-        next_notice = now + std::chrono::seconds(3);
-    }
-    if (!frame.playing || !accessible(frame.chapter) || !catalog.chapters.at(frame.chapter).slayer) {
+    if (!playable) {
         incoming = {};
         deliver(0, engine);
         return;
@@ -390,11 +413,6 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
             suppress_until = now + std::chrono::seconds(8);
         return;
     }
-    if (now < next_try) return;
-    if (restore) {
-        restore = !restore_inventory(frame.chapter, engine);
-        if (restore) next_try = now + std::chrono::seconds(2);
-    }
-    deliver(frame.chapter, engine);
+    if (can_try) deliver(frame.chapter, engine);
 }
 }

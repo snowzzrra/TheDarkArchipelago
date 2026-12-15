@@ -251,12 +251,16 @@ void isolation(const fs::path& path, const fs::path& profile) {
             require(r.stopped && socket.checks.empty(), "Accepted a room change during authentication.");
         }
     });
+    auto history = start;
+    history.push_back({khalim, 101, 2});
     {
         Campaign resumed(catalog, room, profile);
         Save save;
         save.play(resumed);
         require(save.effects.empty(), "Delivered before authentication.");
-        resumed.reconcile(0, start, {});
+        resumed.reconcile(0, history, {});
+        require(resumed.selected(hebeth.save) && resumed.accessible(2) && resumed.accessible(1) &&
+                !resumed.accessible(3), "Chapter Select did not match the synced room before loading the save.");
         const Frame vanilla{"AUTOSAVE9", 2, true};
         require(!resumed.reserve(vanilla.save, true), "Accepted a vanilla save.");
         save.play(resumed, vanilla);
@@ -278,7 +282,7 @@ void isolation(const fs::path& path, const fs::path& profile) {
                 "New room did not resume its own campaign after an interrupted launch.");
     }
     Campaign original(catalog, room, profile);
-    original.reconcile(0, start, {});
+    original.reconcile(0, history, {});
     Save save;
     save.play(original);
     original.signal(hebeth, "tda_finish");
@@ -327,6 +331,34 @@ void purchases(const fs::path& path, const fs::path& profile) {
 
 void recovery(const fs::path& path, const fs::path& profile) {
     Catalog catalog(path);
+    const auto rollback = profile / "server";
+    auto receipts = start;
+    receipts.push_back({gold, 51101002, room.player});
+    {
+        Campaign campaign(catalog, room, rollback);
+        campaign.reconcile(0, start, {});
+        bind_save(campaign);
+        campaign.signal(hebeth, pickup);
+        campaign.reconcile(0, receipts, {51101002});
+        expect_rejection([&] { campaign.reconcile(0, start, {51101002}); });
+    }
+    session(path, rollback, {
+        [&](Runtime& r, WS& socket) {
+            login(r, socket);
+            receive(socket, start);
+        },
+        [&](Runtime& r, WS& socket) {
+            require(socket.checks == std::vector<Id>{51101002}, "Missing check after a server rollback.");
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51101002]}])");
+            receive(socket, receipts);
+            receive(socket, receipts);
+            Save save;
+            save.play(*r.campaign);
+            require(save.effects[wallet] == 500 && r.campaign->progress.pending.empty(),
+                    "Reconnecting must deliver the recovered reward once.");
+            expect_rejection([&] { r.campaign->reconcile(0, start, {}); });
+        }
+    });
     for (auto when : {Save::before, Save::after}) {
         const bool applied = when == Save::after;
         const auto account = profile / (applied ? "after" : "before");
@@ -349,9 +381,20 @@ void recovery(const fs::path& path, const fs::path& profile) {
         {
             Campaign resumed(catalog, room, account);
             resumed.reconcile(0, history, {});
+            const auto& melee = catalog.items.at(start[1].item).actions;
+            for (const auto& action : melee) save.effects.erase(action.key);
+            save.play(resumed, {"AUTOSAVE1", 2, true});
+            save.play(resumed, {hebeth.save, 2, false});
+            require(!save.effects.contains(melee.front().key), "Restored equipment outside active gameplay.");
             save.play(resumed);
+            for (const auto& action : melee)
+                require(save.effects[action.key] == 1, "Pending credit prevented checkpoint equipment recovery.");
             require(resumed.progress.uncertain == 3 && save.effects[wallet] == (applied ? 500 : 0),
                     "Replayed an uncertain delivery before confirmation.");
+            resumed.notices.push_back("Queued Gold");
+            save.play(resumed);
+            require(save.messages.back() == "Queued Gold" && save.effects[wallet] == (applied ? 500 : 0),
+                    "Pending credit blocked the feed or changed the wallet.");
             resumed.signal(hebeth, applied ? "tda_recover 3 applied" : "tda_recover 3 retry");
             save.play(resumed);
             require(save.effects[wallet] == 500, "Recovery did not credit exactly one pack.");

@@ -146,10 +146,15 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 const auto& history = campaign->progress.history;
                 const auto first = history.size();
                 campaign->reconcile(index, items, ap.get_checked_locations());
+                if (history.size() < first) {
+                    sent.clear();
+                    log("Replaying " + std::to_string(first - history.size()) + " local checks missing from the server save.");
+                }
                 for (size_t i = first; i < history.size(); ++i) {
                     const auto& receipt = history[i];
                     if (receipt.location == -2) continue;
-                    auto text = "Received " + notice_item(catalog.items.at(receipt.item));
+                    auto text = (campaign->progress.uncertain >= 0 ? "Queued " : "Received ") +
+                        notice_item(catalog.items.at(receipt.item));
                     if (receipt.player > 0 && receipt.player != campaign->room.player)
                         text += " from " + display_name(ap.get_player_alias(receipt.player));
                     campaign->notices.push_back(std::move(text));
