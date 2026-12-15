@@ -37,7 +37,6 @@ assets = {
         "image/art/pickups/archipelago/archipelago_logo_atlas.tga$streamed$mtlkind=albedo"
         "image/art/pickups/archipelago/logo_e.tga$bc1srgb$streamed$mtlkind=bloommask"
         "propItem/propitem/archipelago/check"
-        "propMoveable/archipelago/pickup"
     }
     hebeth {
         "propItem/propitem/archipelago/gold_large"

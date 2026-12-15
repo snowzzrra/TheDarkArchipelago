@@ -1,5 +1,6 @@
 source = 'decls/propitem/propitem/gold/gold_medium.decl'
 replace = [
+    ['play_ui_notification_gold_med', 'play_ui_notification_gold_small', 2],
     ['num = 3;', 'num = 2;'],
     ['''
 			item[0] = {

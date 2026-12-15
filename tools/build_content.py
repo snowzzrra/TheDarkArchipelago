@@ -46,8 +46,7 @@ def edit_pickup(entity, component):
         raise ValueError("expected one automap marker")
     entity = replace(entity, marker[0], 'automapPropertiesDecl = "automapProperties/archipelago/pickup";')
     entity = replace(entity, 'sendNotableItemTelemetryEvent = true;',
-                     'isStatic = false;\n\t\t\tlootStyle = "LOOT_TOUCH";\n'
-                     '\t\t\tthinkComponentDecl = "propMoveable/archipelago/pickup";')
+                     'thinkComponentDecl = "propCoopRotateBob/bob_rotate";')
     for key in ("useableComponentDecl", "useableComponentDeclUltraNightmare"):
         values = re.findall(rf'{key} = "([^"]+)";', entity)
         if not values and key.endswith("UltraNightmare"):

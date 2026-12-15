@@ -1,5 +1,6 @@
 source = 'decls/propitem/propitem/gold/gold_large.decl'
 replace = [
+    ['play_ui_notification_gold_large', 'play_ui_notification_gold_small', 2],
     ['''currencyStat = "STAT_PLAYER_CURRENCY_GOLD";
 				count = 20;''', '''currencyStat = "STAT_ACQUIRED_GOLD_PICKUP_LARGE";
 				count = 1;'''],

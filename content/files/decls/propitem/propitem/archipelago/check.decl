@@ -1,5 +1,7 @@
 {
 	edit = {
+		sound_use = "play_ui_notification_gold_small";
+		sound_pickup = "play_ui_notification_gold_small";
 		componentTypeInfo = "idUseableItemComponent";
 		currencyToGive = {
 			num = 1;

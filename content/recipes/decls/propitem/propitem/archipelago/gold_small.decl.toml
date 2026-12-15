@@ -8,6 +8,4 @@ replace = [
 ''', ''],
     ['item[1]', 'item[0]'],
     ['item[2]', 'item[1]'],
-    ['''		collectible = "codex/dummy";
-''', ''],
 ]

@@ -2,6 +2,14 @@
 	inherit = "automapproperties/default";
 	edit = {
 		startState = "DISCOVERED";
+		discoverableBeforeCollected = true;
+		playerModeVisibilityBits = "AUTOMAP_MODE_SLAYER_BIT";
+		billboard = true;
+		useZoomScaling = true;
+		automapMaterial = "automap/question_mark";
+		automapRenderModel = "models/automap/objects/cube_1unit.lwo";
+		automapDiscoveredMaterial = "automap/question_mark";
+		automapDiscoveredRenderModel = "models/automap/objects/cube_1unit.lwo";
 		completedColor = {
 			a = 0;
 		}
