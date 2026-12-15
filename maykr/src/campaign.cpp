@@ -27,7 +27,7 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
     try {
         if (fs::exists(file)) {
             auto data = Json::parse(std::ifstream(file));
-            if (data.at("room") != identity(room)) throw std::runtime_error("Campaign identity or settings changed.");
+            if (data.at("room") != identity(room)) throw CampaignConflict("Campaign identity or settings changed.");
             auto& saved = data.at("progress");
             auto& held = saved.at("uncertain");
             if (held.is_number_integer()) {
@@ -134,38 +134,31 @@ void Campaign::acknowledge(const std::set<Id>& checked) {
 
 void Campaign::reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked) {
     auto& history = progress.history;
-    if (first > history.size())
-        throw std::runtime_error("Server history is shorter than this campaign.");
+    if (first > server_items) throw std::runtime_error("Missing server item index.");
     for (size_t i = 0; i < items.size(); ++i) {
+        if (first + i < history.size() && history[first + i] != items[i])
+            throw CampaignConflict("Server item differs at index " + std::to_string(first + i) + ".");
         if (!catalog.items.contains(items[i].item))
             throw std::runtime_error("Unsupported item ID " + std::to_string(items[i].item));
         if (catalog.items.at(items[i].item).family == "secret_key" && !room.options.value("add_secret_keys_to_pool", true))
             throw std::runtime_error("Unexpected randomized Secret Key.");
-        if (first + i < history.size() && history[first + i] != items[i])
-            throw std::runtime_error("Server item history conflicts with this campaign.");
     }
     if (!first) {
         for (Id id : loadout)
             if (std::ranges::count_if(items, [id](const Receipt& r) { return r.item == id && r.location == -2; }) != 1)
-                throw std::runtime_error("Starting inventory does not match the room.");
-    }
-    const auto old = history.size();
-    if (!first && items.size() < old) {
-        // a server autosave can predate local checks whose rewards have not started
+                throw CampaignConflict("Starting inventory does not match the room.");
         std::set<Id> missing;
-        for (size_t i = items.size(); i < old; ++i) {
+        for (size_t i = items.size(); i < history.size(); ++i) {
             const auto& r = history[i];
-            if (applied(i) || progress.steps.contains(i) || r.player != room.player ||
-                !progress.local.contains(r.location) || checked.contains(r.location) ||
-                !missing.insert(r.location).second)
-                throw std::runtime_error("Server history is shorter than this campaign.");
+            if (r.player != room.player || r.location < 0) continue;
+            if (checked.contains(r.location) || !missing.insert(r.location).second)
+                throw CampaignConflict("Check and item history disagree at index " + std::to_string(i) + ".");
         }
-        history.resize(items.size());
-        std::erase_if(retries, [&](const auto& retry) { return retry.first >= history.size(); });
-        std::erase_if(notices, [&](const Notice& n) { return n.index != size_t(-1) && n.index >= history.size(); });
-        progress.pending.insert(missing.begin(), missing.end());
     }
-    for (size_t i = old; i < first + items.size(); ++i) history.push_back(items[i - first]);
+    // a server rollback must keep the local delivery indices intact
+    server_items = first ? std::max(server_items, first + items.size()) : items.size();
+    const auto old = history.size();
+    for (size_t i = old; i < server_items; ++i) history.push_back(items[i - first]);
     if (old != history.size()) save();
     acknowledge(checked);
     ready = true;
@@ -334,6 +327,7 @@ int Campaign::previous_balance(const std::string& stat) const {
 
 void Campaign::reconcile_credits(Engine& engine) {
     for (auto i : progress.uncertain) {
+        if (i >= server_items) break;
         auto action = delivery(i, progress.steps.at(i));
         if (action.kind != Action::currency) continue;
         auto target = credit_targets.find(i);
@@ -397,7 +391,7 @@ void Campaign::deliver(int chapter, Engine& engine) {
         retries[i] = Clock::now() + std::chrono::seconds(2);
         return false;
     };
-    for (size_t i = progress.next; i < progress.history.size(); ++i) {
+    for (size_t i = progress.next; i < server_items; ++i) {
         if (!applied(i) && catalog.items.at(progress.history[i].item).family == "chapter_access") {
             complete(i);
             save();
@@ -405,7 +399,7 @@ void Campaign::deliver(int chapter, Engine& engine) {
     }
     if (!chapter) return;
     for (Id starter : loadout) {
-        for (size_t i = progress.next; i < progress.history.size(); ++i) {
+        for (size_t i = progress.next; i < server_items; ++i) {
             const auto& r = progress.history[i];
             if (r.location == -2 && r.item == starter && !applied(i)) {
                 if (apply(i)) return;
@@ -413,7 +407,7 @@ void Campaign::deliver(int chapter, Engine& engine) {
             }
         }
     }
-    for (size_t i = progress.next; i < progress.history.size(); ++i) {
+    for (size_t i = progress.next; i < server_items; ++i) {
         if (applied(i) || progress.uncertain.contains(i)) continue;
         const auto& receipt = progress.history[i];
         if (receipt.location == -2 && std::find(loadout.begin(), loadout.end(), receipt.item) != loadout.end()) continue;

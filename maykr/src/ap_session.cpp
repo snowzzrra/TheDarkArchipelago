@@ -57,6 +57,11 @@ void Runtime::fail(const std::string& message) {
     log(message);
 }
 
+void Runtime::reject(const std::string& message) {
+    conflict = true;
+    fail(message);
+}
+
 void Runtime::run(const Connection& config, const fs::path& account, const std::string& ca) {
     Cache cache(account.parent_path() / "cache");
     std::random_device rand;
@@ -72,6 +77,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         return [this, fn](const auto& arg) {
             if (stopped) return;
             try { fn(arg); }
+            catch (const CampaignConflict& e) { reject(e.what()); }
             catch (const Json::exception&) { fail("Invalid campaign or server data."); }
             catch (const std::exception& e) { fail(e.what()); }
         };
@@ -95,7 +101,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     ap.set_room_info_handler([&] {
         if (stopped) return;
         if (ap.get_seed().empty() || (campaign && campaign->room.seed != ap.get_seed())) {
-            fail("Room seed changed. Relaunch the client.");
+            reject("Room seed changed. Relaunch the client.");
             return;
         }
         log("Room info received. Authenticating slot.");
@@ -109,13 +115,13 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         if (ap.get_game() != game || id.team < 0 || id.player <= 0 ||
             !std::ranges::any_of(ap.get_players(), [&](const auto& player) {
                 return player.team == id.team && player.slot == id.player && player.name == id.slot;
-            })) return fail("Unexpected game, team or slot.");
+            })) return reject("Unexpected game, team or slot.");
         auto locations = ap.get_missing_locations();
         locations.merge(ap.get_checked_locations());
         {
             std::scoped_lock guard(mutex);
-            if (campaign && campaign->room != id) return fail("Room identity changed. Relaunch the client.");
-            if (catalog.locations(options) != locations) return fail("Room and catalog locations do not match.");
+            if (campaign && campaign->room != id) return reject("Room identity changed. Relaunch the client.");
+            if (catalog.locations(options) != locations) return reject("Room and catalog locations do not match.");
             if (!campaign) campaign = std::make_unique<Campaign>(catalog, id, account);
             campaign->ready = false;
             campaign->incoming = {};
@@ -136,16 +142,15 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         bool gap;
         {
             std::scoped_lock guard(mutex);
-            gap = (!synced && index != 0) || size_t(index) > campaign->progress.history.size();
+            gap = (!synced && index != 0) || size_t(index) > campaign->server_items;
             if (gap) campaign->ready = false;
             else {
                 const auto& history = campaign->progress.history;
                 const auto first = history.size();
                 campaign->reconcile(index, items, ap.get_checked_locations());
-                if (history.size() < first) {
-                    sent.clear();
-                    log("Replaying " + std::to_string(first - history.size()) + " local checks missing from the server save.");
-                }
+                if (!synced && campaign->server_items < first)
+                    log("Server restored " + std::to_string(campaign->server_items) + " of " +
+                        std::to_string(first) + " campaign items. Keeping local deliveries.");
                 for (size_t i = first; i < history.size(); ++i) {
                     const auto& receipt = history[i];
                     if (receipt.location == -2) continue;
@@ -245,8 +250,20 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                     retry = now + 10s;
                     sent.clear();
                 }
-                for (Id id : state.progress.pending) if (sent.insert(id).second) pending.push_back(id);
-                goal = state.goal();
+                const auto& history = state.progress.history;
+                const auto& checks = state.progress.pending;
+                const auto next = state.server_items < history.size() ? &history[state.server_items] : nullptr;
+                if (next && next->player == state.room.player && checks.contains(next->location)) {
+                    // MultiServer sorts a batch by item, so replay one check at a time
+                    if (sent.insert(next->location).second) pending.push_back(next->location);
+                } else {
+                    for (Id id : checks) {
+                        // while waiting for another player, only send checks that won't take their item's index
+                        if (next && (!placements.contains(id) || placements.at(id).player == state.room.player)) continue;
+                        if (sent.insert(id).second) pending.push_back(id);
+                    }
+                }
+                goal = !next && state.goal();
                 link = state.link;
                 died = std::exchange(state.outgoing, false);
             }

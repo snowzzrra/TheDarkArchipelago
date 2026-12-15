@@ -162,6 +162,12 @@ struct Bridge {
         return c->selected(save) ? c : nullptr;
     }
 
+    const char* stop_reason() const {
+        if (runtime.conflict)
+            return "This save and room don't match. Reconnect to the original room and slot or ask the host to restore the matching .apsave.";
+        return "Archipelago stopped. Check the room, slot and password, then relaunch the game from the client.";
+    }
+
     void blocked(std::string_view action, const std::string& save, int chapter, const std::string& reason,
                  bool notify = true) {
         log_line(std::format("{} blocked (save {}, chapter {}): {}", action, save.empty() ? "unknown" : save,
@@ -172,15 +178,20 @@ struct Bridge {
     ChapterAccess access(std::string_view action, const std::string& save, int chapter, bool button = false) {
         std::string reason;
         ChapterAccess result;
+        bool notify = !button;
         {
             std::scoped_lock guard(runtime.mutex);
             auto c = runtime.campaign.get();
-            if (runtime.stopped) reason = "Check maykr.log and reconnect to Archipelago.";
-            else if (!c || !c->ready) reason = "Wait for Archipelago to finish syncing.";
+            if (runtime.stopped) {
+                reason = stop_reason();
+                notify = true;
+            } else if (!c || !c->ready) reason = "Wait for Archipelago to finish syncing.";
             else if (save.empty()) reason = "Could not read the campaign slot. Select the save again.";
-            else if (c->reserved_save().empty()) reason = "Start a new game in an empty campaign slot.";
-            else if (!c->selected(save)) reason = "This room uses " + c->reserved_save() + ". Select that save.";
-            else if (!chapter) reason = "This map is unavailable. Select a chapter from this room.";
+            else if (!c->selected(save)) {
+                reason = c->reserved_save().empty() ? "This save isn't linked to this room. Reconnect to its original room and slot."
+                                                    : "This room uses " + c->reserved_save() + ". Select that save.";
+                notify = true;
+            } else if (!chapter) reason = "This map is unavailable. Select a chapter from this room.";
             else if (!c->accessible(chapter)) reason = "Chapter locked. Select an unlocked chapter for this room.";
             else {
                 if (!button) engine.randomize_keys = c->room.options.value("add_secret_keys_to_pool", true);
@@ -189,7 +200,7 @@ struct Bridge {
                 result.next = chapter == c->destination();
             }
         }
-        if (!result.open) blocked(action, save, chapter, reason, !button);
+        if (!result.open) blocked(action, save, chapter, reason, notify);
         else log_line(std::format("{} allowed (save {}, chapter {}).", action, save, chapter));
         return result;
     }
@@ -308,7 +319,7 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
         {
             std::scoped_lock guard(b.runtime.mutex);
             auto c = b.runtime.campaign.get();
-            if (b.runtime.stopped) reason = "Check maykr.log and reconnect to Archipelago.";
+            if (b.runtime.stopped) reason = b.stop_reason();
             else if (!c || !c->ready) reason = "Wait for Archipelago to connect before starting a campaign.";
             else if (save.empty()) reason = "Select an empty campaign slot before starting New Game.";
             else {
@@ -639,7 +650,7 @@ Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
 }
 
 void overlay(Ptr canvas) {
-    if (!bridge->runtime.stopped && _ReturnAddress() == bridge->engine.overlay_return) {
+    if (_ReturnAddress() == bridge->engine.overlay_return) {
         try { bridge->engine.paint(canvas); }
         catch (...) { bridge->runtime.fail("Could not draw the notification."); }
     }

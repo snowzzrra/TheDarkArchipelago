@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -75,6 +76,9 @@ struct Catalog {
     std::map<std::pair<int, std::string>, Id> checks;
 };
 
+struct CampaignConflict : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 struct Room {
     std::string seed, slot;
     int team, player;
@@ -133,6 +137,7 @@ public:
     const Room room;
     const std::set<Id> locations;
     Progress progress;
+    size_t server_items = 0;
     bool ready = false;
     bool link = false, outgoing = false;
     Clock::time_point incoming{};
@@ -186,9 +191,10 @@ struct Runtime {
     std::unique_ptr<Campaign> campaign;
     using Scouts = std::map<Id, std::string>;
     std::atomic<std::shared_ptr<const Scouts>> scouts;
-    std::atomic_bool stopped = false, connected = false;
+    std::atomic_bool stopped = false, connected = false, conflict = false;
     std::function<void(const std::string&)> log;
     void run(const Connection& config, const fs::path& account, const std::string& ca = {});
     void fail(const std::string& message);
+    void reject(const std::string& message);
 };
 }

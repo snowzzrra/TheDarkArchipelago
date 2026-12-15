@@ -18,6 +18,7 @@ const Frame hebeth{"AUTOSAVE0", 2, true};
 const std::vector<Receipt> start{{51000001, -2, 1}, {51000021, -2, 1}, {51000031, -2, 1}};
 constexpr Id gold = 51000061, sigil = 51000052, khalim = 51000081;
 constexpr auto pickup = "tda_check objective_pickup_gold_gold_medium_1";
+constexpr auto chest = "tda_check s1_facility_v2_gold_target_melee_gold_large_melee_475136550";
 constexpr auto wallet = "STAT_PLAYER_CURRENCY_GOLD";
 
 void require(bool ok, const std::string& message) {
@@ -117,7 +118,6 @@ void receive(WS& socket, const std::vector<Receipt>& items, int index = 0) {
 }
 
 void checks(const fs::path& catalog, const fs::path& profile) {
-    constexpr auto chest = "tda_check s1_facility_v2_gold_target_melee_gold_large_melee_475136550";
     session(catalog, profile, {
         [&](Runtime& r, WS& socket) {
             login(r, socket);
@@ -406,6 +406,7 @@ void purchases(const fs::path& path, const fs::path& profile) {
 void recovery(const fs::path& path, const fs::path& profile) {
     Catalog catalog(path);
     const auto rollback = profile / "server";
+    Save game;
     auto receipts = start;
     receipts.push_back({gold, 51101002, room.player});
     {
@@ -423,14 +424,43 @@ void recovery(const fs::path& path, const fs::path& profile) {
         },
         [&](Runtime& r, WS& socket) {
             require(socket.checks == std::vector<Id>{51101002}, "Missing check after a server rollback.");
+            game.play(*r.campaign);
+            require(!game.effects[wallet], "Credited an unconfirmed receipt.");
             socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51101002]}])");
             receive(socket, receipts);
             receive(socket, receipts);
-            Save save;
-            save.play(*r.campaign);
-            require(save.effects[wallet] == 500 && r.campaign->progress.pending.empty(),
+            game.play(*r.campaign);
+            require(game.effects[wallet] == 500 && r.campaign->progress.pending.empty(),
                     "Reconnecting must deliver the recovered reward once.");
-            expect_rejection([&] { r.campaign->reconcile(0, start, {}); });
+            r.campaign->signal(hebeth, chest);
+            receipts.push_back({sigil, 51101001, room.player});
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51101001]}])");
+            receive(socket, receipts);
+            game.play(*r.campaign);
+            require(game.lives == 1, "Missing Life Sigil before rollback.");
+            --game.lives;
+        }
+    });
+    session(path, rollback, {
+        [&](Runtime& r, WS& socket) {
+            login(r, socket);
+            receive(socket, start);
+            require(r.campaign->ready && r.campaign->selected(hebeth.save), "Rollback locked the linked save.");
+        },
+        [&](Runtime&, WS& socket) {
+            require(socket.checks == std::vector<Id>{51101002}, "Expected the first missing receipt on its own.");
+            receive(socket, {receipts[3]}, 3);
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51101002]}])");
+        },
+        [&](Runtime& r, WS& socket) {
+            require(socket.checks == std::vector<Id>{51101002, 51101001}, "Replayed checks out of order.");
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51101001]}])");
+            receive(socket, {receipts[4]}, 4);
+            receive(socket, receipts);
+            require(r.campaign->notices.empty(), "Replay repeated an item notice.");
+            game.play(*r.campaign);
+            require(game.effects[wallet] == 500 && !game.lives && r.campaign->progress.pending.empty(),
+                    "Replay repeated a credit or spent Sigil.");
         }
     });
     for (auto when : {Save::before, Save::after}) {
