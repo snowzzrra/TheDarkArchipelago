@@ -23,7 +23,7 @@ Choose your difficulty and modifiers in the game. Tutorials stay off during the 
 **Logic Difficulty** guides item placement for Slayer chapter clears and the Hebeth commander.
 It leaves chapter entry and the pickups you can reach before the fight available.
 
-Your first weapon, melee weapon and shield give you a Combat Rating of 15.
+You start at 23 with the standard shield or 15 with **Split Shield Saw Capabilities** on.
 Each extra weapon class, capacity level or Shield Block adds 4. Other shield
 abilities and extra melee weapons add 2 each. Shield abilities count once
 you have their prerequisites. Two weapons of the same class count once.
@@ -33,15 +33,16 @@ you have their prerequisites. Two weapons of the same class count once.
 - Both modes add 4 for a chapter outside your starting selection.
 - **Expert** skips the rating check. Barrier Core uses its own vehicle in every mode.
 
-For example, if you start in Hebeth on Standard, Shield Block or a single
-capacity upgrade gets you to 19. The game lets you try the fight at any rating.
+With a split shield and a Hebeth start, Shield Block or one capacity upgrade
+gets you to 19. The game lets you try the fight at any rating.
 
 ## Checks
 
 These send items to the room the first time you get them:
 
 - Gold in Hebeth, including the two pickups worth 50 each.
-- Life sigils, demonic essences, secret keys, toys, codex pages and weapon skins.
+- Life sigils, demonic essences, toys, codex pages and weapon skins.
+- Secret Keys when **Add Secret Keys to Pool** is on.
 - Each Sentinel Shrine purchase.
 - Each Weapon Mastery Challenge.
 
@@ -53,8 +54,10 @@ a check when defeated. Capacity upgrades come from the room.
 two levels. Each health or armor level adds 10 points to its maximum. Each ammo level
 increases capacity for all six ammo types.
 
-You can throw the shield from the start. **Shield Throw Damage** adds damage to
-the throw. **Shield Saw** is a separate unlock that needs Shield Throw Damage.
+**Add Secret Keys to Pool** is off by default. Pick up the Secret Key in the Outer Ruins
+to open the secret door in Village of Khalim. With the option on, the pickup sends
+a check. Find the key in the room to reach the life sigil behind the door.
+Story keys always work locally.
 
 ## Item feed
 
@@ -104,8 +107,13 @@ increase your balance. You can pass the Shrine without buying anything.
 You start with the shield, the first weapon of a random class and a random melee weapon.
 Every other weapon is an item.
 
-The shield always does what the map needs from it, like breaking the way forward.
-Its combat abilities are items: you receive them as the room plays.
+You can always throw the shield at switches, break through barriers and use Recall Jump.
+With **Split Shield Saw Capabilities** off (the default), your shield can block, parry
+and deal throw damage from the start. Turn it on to shuffle **Shield Block**,
+**Shield Parry** and **Shield Throw Damage** into the pool. Parry needs Block.
+
+**Shield Charge**, **Shield Saw** and **Shield Recall Slam** are separate items
+in both modes. Saw and Recall Slam need Throw Damage.
 
 A weapon's last upgrade is its Weapon Mastery item and unlocks the Weapon Mastery Challenge.
 Completing the challenge sends a check. You keep the golden skin.
@@ -125,4 +133,4 @@ It stays off in Pandemonium, Ultra-Nightmare and the Atlan.
 If you lose the connection, keep playing. Maykr saves your checks and sends them
 when you reconnect. Items sent while the game was closed arrive when you return
 to the same room. The game shows what you found, received or sent to another player.
-An upgrade can wait for its weapon. The secret key waits for Village of Khalim.
+An upgrade can wait for its weapon. A randomized Secret Key waits for Village of Khalim.

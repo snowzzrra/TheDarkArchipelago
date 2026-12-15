@@ -76,8 +76,15 @@ Use `noclip`, `killai` and `notarget` only in a disposable test campaign.
 `tda_recover <index> applied` and `tda_recover <index> retry` override recovery
 for testing. A retry can repeat an effect if the game already applied it.
 
-The HUD uses the quest tracker text template. A new receipt outside the starting
-loadout triggers one notice. Replaying history leaves the feed unchanged.
+The HUD binds the two lines of a small notification to the item and its source
+or recipient. It uses the quest header style and color at the top center.
+Only new receipts outside the starting inventory trigger a notice.
+
+The world sends both options as booleans in slot data. With
+`split_shield_saw_capabilities` off, the starting inventory includes the shield's
+base capabilities from the catalog. With `add_secret_keys_to_pool` off, Maykr
+leaves the native key pickup intact and excludes its check. Slots without these
+fields use the split shield and randomized keys.
 
 ### Inspect the 3D pickup offline
 
