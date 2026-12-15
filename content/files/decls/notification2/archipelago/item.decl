@@ -11,7 +11,7 @@
 			}
 		}
 		type = "ui/archipelago/feed";
-		zone = "NOTIFICATION_TOP_LEFT";
+		zone = "NOTIFICATION_TOP";
 		screen = "NOTIFICATION_SCREEN_HUD";
 	}
 }
