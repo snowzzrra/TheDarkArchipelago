@@ -55,8 +55,9 @@ struct Save final : Engine {
         if (wait_for_credit && action.kind == Action::currency) return Result::pending;
         return Result::applied;
     }
-    Result verify_credit(const Action&) override {
-        return wait_for_credit ? Result::pending : Result::applied;
+    int settled_balance(const Action& action) override {
+        if (wait_for_credit && effects.contains(action.key)) return -1;
+        return effects[action.key];
     }
     bool restore(const Action& action) override {
         if (!effects.contains(action.key)) apply(action);
@@ -169,7 +170,7 @@ void delivery(const fs::path& path, const fs::path& profile) {
                     "Expected the room receipt and sender before the inventory update.");
             save.wait_for_credit = true;
             save.play(*r.campaign);
-            require(save.effects[wallet] == 500 && !save.lives, "Repeated or skipped a pending credit.");
+            require(save.effects[wallet] == 500 && save.lives == 1, "Pending credit blocked another reward.");
             save.wait_for_credit = false;
             save.play(*r.campaign);
             require(save.lives == 1 && save.effects[wallet] == 500, "Missing item delivery.");
@@ -223,6 +224,22 @@ void delivery(const fs::path& path, const fs::path& profile) {
     resumed.reconcile(0, history, {});
     save.play(resumed);
     require(save.effects == checkpoint && !save.lives, "Restart repeated an effect.");
+    history.insert(history.end(), {{51000201, 107, 2}, {51000213, 108, 2}, {51000215, 109, 2},
+                                  {51000217, 110, 2}, {51000212, 111, 2}});
+    resumed.reconcile(0, history, {});
+    save.play(resumed, {hebeth.save, 3, true});
+    require(save.effects == checkpoint, "Extra rewards fired during Atlan control.");
+    save.play(resumed);
+    require(save.effects["health"] == 25 && save.effects["statuseffect/berserk_haste"] == 1 &&
+            save.effects["ai/fodder/imp"] == 1 && save.effects["ammo/slayer/pool/shells"] < 0 &&
+            save.effects[wallet] == 1510, "Missing supply, trap or power-up.");
+    save.effects.clear();
+    resumed.died();
+    resumed.reconcile(0, history, {});
+    save.play(resumed);
+    require(!save.effects.contains("health") && !save.effects.contains("statuseffect/berserk_haste") &&
+            !save.effects.contains("ai/fodder/imp") && !save.effects.contains("ammo/slayer/pool/shells") &&
+            !save.effects.contains(wallet), "Checkpoint restored a one-shot reward.");
     history.back().item = sigil;
     expect_rejection([&] { resumed.reconcile(0, history, {}); });
 }
@@ -403,19 +420,16 @@ void recovery(const fs::path& path, const fs::path& profile) {
             save.play(resumed, {"AUTOSAVE1", 2, true});
             save.play(resumed, {hebeth.save, 2, false});
             require(!save.effects.contains(melee.front().key), "Restored equipment outside active gameplay.");
-            save.play(resumed);
+            resumed.tick(hebeth, save);
             for (const auto& action : melee)
                 require(save.effects[action.key] == 1, "Pending credit prevented checkpoint equipment recovery.");
-            require(resumed.progress.uncertain == std::set<size_t>{3} && save.effects[wallet] == (applied ? 500 : 0),
+            require(save.effects[wallet] == (applied ? 500 : 0),
                     "Replayed an uncertain delivery before confirmation.");
             history.push_back({sigil, 102, 2});
             resumed.reconcile(0, history, {});
             save.play(resumed);
-            require(save.lives == 1 && resumed.progress.delivered.contains(4) &&
-                    save.effects[wallet] == (applied ? 500 : 0), "An interrupted credit blocked a separate delivery.");
-            resumed.signal(hebeth, applied ? "tda_recover 3 applied" : "tda_recover 3 retry");
-            save.play(resumed);
-            require(save.effects[wallet] == 500, "Recovery did not credit exactly one pack.");
+            require(save.lives == 1 && resumed.progress.uncertain.empty() && save.effects[wallet] == 500,
+                    "Automatic recovery did not credit exactly one pack.");
         }
         Campaign confirmed(catalog, room, account);
         confirmed.reconcile(0, history, {});
@@ -423,6 +437,26 @@ void recovery(const fs::path& path, const fs::path& profile) {
         require(save.lives == 1, "Repeated an independent delivery after credit recovery.");
         require(confirmed.progress.next == history.size() && save.effects[wallet] == 500,
                 "Recovery decision did not survive restart.");
+    }
+    {
+        auto history = start;
+        history.push_back({gold, 101, 2});
+        Save paid;
+        paid.wait_for_credit = true;
+        {
+            Campaign c(catalog, room, profile / "spent");
+            c.reconcile(0, history, {});
+            bind_save(c);
+            paid.play(c);
+            paid.effects[wallet] -= 50;
+            c.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1", 50);
+        }
+        Campaign resumed(catalog, room, profile / "spent");
+        resumed.reconcile(0, history, {51102001});
+        paid.wait_for_credit = false;
+        paid.play(resumed);
+        require(paid.effects[wallet] == 450 && resumed.progress.next == history.size(),
+                "Interrupted credit refunded a Shrine purchase.");
     }
     auto rewards = start;
     rewards.insert(rewards.end(), {{gold, 101, 2}, {51000064, 102, 2}, {gold, 103, 2}, {sigil, 104, 2}});
@@ -436,6 +470,7 @@ void recovery(const fs::path& path, const fs::path& profile) {
             save.play(c);
         }
         c.reconcile(0, rewards, {});
+        save.wait_for_credit = index == 4;
         save.interrupt = Save::after;
         try {
             c.tick(hebeth, save);
@@ -449,10 +484,7 @@ void recovery(const fs::path& path, const fs::path& profile) {
     const auto rubies = catalog.items.at(51000064).actions.front().key;
     require(c.progress.uncertain == std::set<size_t>{3, 4} && save.effects[wallet] == 500 &&
             save.effects[rubies] == 5 && save.lives == 1, "Lost recovery state for separate wallets.");
-    c.signal(hebeth, "tda_recover 4 applied");
-    save.play(c);
-    require(save.effects[wallet] == 500, "Unrelated recovery released a held wallet.");
-    c.signal(hebeth, "tda_recover 3 applied");
+    save.wait_for_credit = false;
     save.play(c);
     require(save.effects[wallet] == 1000 && save.effects[rubies] == 5 && c.progress.next == rewards.size(),
             "Each recovery must release exactly its own wallet.");

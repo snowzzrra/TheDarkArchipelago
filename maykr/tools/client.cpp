@@ -16,27 +16,16 @@ void print(const std::string& text) {
 
 struct Simulation final : Engine {
     int lives = 0;
+    const Campaign* campaign = nullptr;
+    int settled_balance(const Action& action) override { return campaign->previous_balance(action.key); }
     Result apply(const Action& action) override {
-        static constexpr const char* names[] = {"give", "perk", "activate", "currency", "block", "sigil", "ammo", "unlock"};
+        static constexpr const char* names[] = {"give", "perk", "activate", "currency", "block", "sigil", "ammo", "unlock",
+                                                "supply", "powerup", "enemy", "drain"};
         print(std::string(names[action.kind]) + " " + action.key + " " + std::to_string(action.amount));
         if (action.kind == Action::sigil) ++lives;
         return Result::applied;
     }
     void notify(const std::string& text) override { print(text); }
-    int balance(const Campaign& campaign, const std::string& stat) const {
-        const auto& progress = campaign.progress;
-        int amount = 0;
-        for (size_t i = 0; i < progress.history.size(); ++i) {
-            if (i >= progress.next && !progress.delivered.contains(i)) continue;
-            for (const auto& action : campaign.catalog.items.at(progress.history[i].item).actions)
-                if (action.kind == Action::currency && action.key == stat) amount += action.amount;
-        }
-        for (Id id : progress.local) {
-            auto price = campaign.catalog.prices.find(id);
-            if (price != campaign.catalog.prices.end() && price->second.stat == stat) amount -= price->second.amount;
-        }
-        return amount;
-    }
     bool death(bool hardcore) override {
         if (!hardcore && lives > 0) {
             --lives;
@@ -70,6 +59,7 @@ int main(int argc, char** argv) try {
                     if (c && c->ready) {
                         if (!frame.chapter) frame.chapter = c->room.options.at("starting_chapters").front();
                         if (!c->selected(frame.save)) c->reserve(frame.save, false);
+                        engine.campaign = c;
                         c->tick(frame, engine);
                     }
                 }
@@ -125,7 +115,7 @@ int main(int argc, char** argv) try {
             auto check = runtime.catalog.checks.find({0, line});
             if (check == runtime.catalog.checks.end() || c->progress.local.contains(check->second)) continue;
             const auto& price = runtime.catalog.prices.at(check->second);
-            if (engine.balance(*c, price.stat) < price.amount) {
+            if (c->previous_balance(price.stat) < price.amount) {
                 print("Insufficient funds.");
                 continue;
             }
