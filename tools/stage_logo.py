@@ -1,9 +1,11 @@
-"""Stage the experimental 3D pickup in a separate copy of Atlan's common banks."""
+"""Install the 3D pickup in Atlan's common banks or stage a development copy."""
 
 import argparse
 import ctypes
 import json
 import re
+import shutil
+import sys
 from pathlib import Path
 from struct import error as StructError, pack, pack_into, unpack_from
 from tempfile import TemporaryDirectory
@@ -324,31 +326,45 @@ def verify(base, gamedir, atdb, expected, expected_streams):
     print(f"Verified {MODEL} in both maps, {vertices} vertices, {indices // 3} triangles, stream {key:#018x}")
 
 
-def stage(obj, gamedir, output):
-    base = gamedir / "base"
-    require(not output.is_relative_to(gamedir) and not output.exists(), "Choose a new folder outside the game")
-    header, entries = read_resources(base / RESOURCES)
-    check_registration(base)
-    slot = mask_slot(base, len(entries))
-    streams = read_streams(base / STREAMS)
-    for key in (ASSET, MATERIAL_DECL):
-        source = (FILES / key[1].removeprefix("generated/")).read_bytes().replace(b"\r", b"")
-        require(entries[key][1].replace(b"\r", b"") == source, f"Unexpected pickup decl {key[1]}")
+def logo_material(material):
+    material = re.sub(rb"\s*multiblendalbedoscale\s*=\s*\{[^{}]*\}", b"", material)
+    return material.replace(b"surfaceemissivescale = 2;", b"surfaceemissivescale = 0.5;")
+
+
+def build_model(obj, gamedir):
     atlas = FILES / f"image/{ALBEDO[1]}~FMT_BC1_SRGB~TMK_ALBEDO"
     require(atlas.read_bytes() == (obj.parent / "archipelago_logo_atlas.png").read_bytes(),
             "The OBJ atlas differs from the AP pickup atlas")
+    material = FILES / MATERIAL_DECL[1].removeprefix("generated/")
+    return encode(obj, gamedir, logo_material(material.read_bytes()))[0]
+
+
+def stage(atdb, gamedir, output, files=FILES):
+    base = gamedir / "base"
+    check_registration(base)
+    header, entries = read_resources(base / RESOURCES)
+    streams = read_streams(base / STREAMS)
+    installed = ("model", MODEL) in entries
+    for key in (ASSET, MATERIAL_DECL):
+        source = (files / key[1].removeprefix("generated/")).read_bytes().replace(b"\r", b"")
+        if installed:
+            source = (source.replace(b"models/system/box_50cm.lwo", MODEL.encode())
+                      if key == ASSET else logo_material(source))
+        require(entries[key][1].replace(b"\r", b"") == source, f"Unexpected pickup decl {key[1]}")
+    if installed:
+        require(resource_id(entries["model", MODEL][0]) == MODEL_ID, "Unexpected pickup model ID")
+        verify(base, gamedir, atdb, entries, streams)
+        return False
+    slot = mask_slot(base, len(entries))
     row, asset = entries[ASSET]
     entries[ASSET] = row, asset.replace(b"models/system/box_50cm.lwo", MODEL.encode())
     row, material = entries[MATERIAL_DECL]
-    material = re.sub(rb"\s*multiblendalbedoscale\s*=\s*\{[^{}]*\}", b"", material)
-    material = material.replace(b"surfaceemissivescale = 2;", b"surfaceemissivescale = 0.5;")
-    entries[MATERIAL_DECL] = row, material
+    entries[MATERIAL_DECL] = row, logo_material(material)
     use_atlas(entries, streams)
     for name in MAPS:
         key = "file", f"generated/buildgame/{name}.mapresources"
         row, data = entries[key]
         entries[key] = row, map_resources(data, add=True)
-    atdb, _, _ = encode(obj, gamedir, material)
     add_model(entries, streams, atdb)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as temp:
@@ -362,15 +378,52 @@ def stage(obj, gamedir, output):
         verify(staged, gamedir, atdb, entries, streams)
         staged.rename(output)
     print(f"Staged meta.resources and both common_mod banks in {output}")
+    return True
+
+
+def install(gamedir, marker):
+    base = gamedir / "base"
+    bundle = Path(__file__).resolve().parent
+    for name in (RESOURCES, STREAMS, "meta.resources"):
+        path = base / name
+        require(path.is_file() and path.stat().st_size and
+                (marker is None or path.stat().st_mtime_ns >= marker.stat().st_mtime_ns),
+                f"Atlan did not generate {path}. Check modloader_log.txt and run Apply Mods.cmd again.")
+    with TemporaryDirectory(dir=base) as temp:
+        staged = Path(temp) / "new"
+        if not stage((bundle / "logo.atdb").read_bytes(), gamedir, staged, bundle):
+            return
+        replaced = []
+        try:
+            for name in (STREAMS, RESOURCES, "meta.resources"):
+                dest = base / name
+                backup = Path(temp) / dest.name
+                shutil.copyfile(dest, backup)
+                (staged / name).replace(dest)
+                replaced.append((backup, dest))
+        except OSError:
+            for backup, dest in reversed(replaced):
+                backup.replace(dest)
+            raise
+    print("Archipelago pickup installed.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("obj", type=Path, help="ArchipelagoLogo_prepared.obj next to its atlas PNG")
-    parser.add_argument("--gamedir", type=Path, required=True, help="Game directory after applying the AP mod")
-    parser.add_argument("--output", type=Path, required=True, help="New staging directory outside the game")
+    frozen = getattr(sys, "frozen", False)
+    if frozen:
+        parser.add_argument("--since", type=Path)
+    else:
+        parser.add_argument("obj", type=Path, help="ArchipelagoLogo_prepared.obj next to its atlas PNG")
+        parser.add_argument("--gamedir", type=Path, required=True)
+        parser.add_argument("--output", type=Path, required=True, help="New staging directory outside the game")
     args = parser.parse_args()
     try:
-        stage(args.obj, args.gamedir.resolve(), args.output.resolve())
-    except (OSError, ValueError, StructError, KeyError, IndexError) as error:
-        parser.error(f"Cannot stage pickup banks: {error}")
+        if frozen:
+            install(Path(sys.executable).parent, args.since)
+        else:
+            game, output = args.gamedir.resolve(), args.output.resolve()
+            require(not output.is_relative_to(game) and not output.exists(), "Choose a new folder outside the game")
+            stage(build_model(args.obj, game), game, output)
+    except (OSError, ValueError, StructError, KeyError, IndexError, TypeError) as error:
+        parser.exit(1, f"Cannot install the 3D pickup: {error}\n")
