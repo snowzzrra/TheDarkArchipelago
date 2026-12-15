@@ -156,6 +156,46 @@ void checks(const fs::path& catalog, const fs::path& profile) {
     });
 }
 
+void equipment(const fs::path& path, const fs::path& profile) {
+    Catalog catalog(path);
+    const std::string key = "tda_check sandbox_game_pickup_secret_door_key_1_1370916971";
+    const Frame village{"AUTOSAVE0", 1, true};
+    for (bool split : {false, true}) for (bool keys : {false, true}) {
+        auto slot = room;
+        slot.seed = std::to_string(split) + std::to_string(keys);
+        slot.options["starting_chapters"] = {1};
+        slot.options["split_shield_saw_capabilities"] = split;
+        slot.options["add_secret_keys_to_pool"] = keys;
+        Campaign campaign(catalog, slot, profile);
+        auto history = start;
+        if (!split) {
+            expect_rejection([&] { campaign.reconcile(0, history, {}); });
+            history.insert(history.end(), {{51000033, -2, 1}, {51000035, -2, 1}, {51000032, -2, 1}});
+        }
+        history.push_back({51000036, 101, 2});
+        campaign.reconcile(0, history, {});
+        bind_save(campaign, village);
+        Save save;
+        save.play(campaign, village);
+        for (auto name : {"Shield Block", "Shield Parry", "Shield Throw Damage", "Shield Saw"})
+            require(campaign.owns(name) == !split, "Shield capability did not respect the starting equipment.");
+        if (split) {
+            campaign.reconcile(history.size(), {{51000035, 102, 2}}, {});
+            save.play(campaign, village);
+            require(campaign.owns("Shield Saw") && !campaign.owns("Shield Block"), "Incorrect shield prerequisite.");
+        }
+        campaign.signal(village, key);
+        require(campaign.locations.contains(51100006) == keys && campaign.progress.pending.contains(51100006) == keys,
+                "Secret Key check does not match the room.");
+        if (keys) {
+            require(!save.effects.contains("map_objects/keycard/secret"), "Key check granted a local key.");
+            campaign.reconcile(campaign.progress.history.size(), {{51000053, 103, 2}}, {});
+            save.play(campaign, village);
+            require(save.effects["map_objects/keycard/secret"] == 1, "Missing Secret Key delivery.");
+        }
+    }
+}
+
 void delivery(const fs::path& path, const fs::path& profile) {
     auto history = start;
     history.insert(history.end(), {{gold, 101, 2}, {sigil, 102, 2}, {khalim, -1, 0}});
@@ -541,7 +581,7 @@ void victory(const fs::path& path, const fs::path& profile) {
 int main(int argc, char** argv) try {
     if (argc != 3) return 2;
     const std::map<std::string, void (*)(const fs::path&, const fs::path&)> scenarios{
-        {"checks", checks}, {"delivery", delivery}, {"isolation", isolation},
+        {"checks", checks}, {"delivery", delivery}, {"equipment", equipment}, {"isolation", isolation},
         {"purchases", purchases}, {"recovery", recovery}, {"victory", victory}
     };
     Profile profile;

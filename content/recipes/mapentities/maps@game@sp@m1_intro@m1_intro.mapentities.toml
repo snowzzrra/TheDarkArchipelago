@@ -23,16 +23,6 @@ replace = [
 drop = ['logicFXList', 'materialRemap']
 
 [[group]]
-entities = ['sandbox_game_pickup_secret_door_key_1_1370916971']
-pickup_model = 'art/pickups/key/key_secret_door.lwo'
-replace = [
-    ['contributesToLightProbeGen = false;', '''
-contributesToLightProbeGen = false;
-				ignoreDesaturate = true;'''],
-]
-drop = ['logicFXList', 'materialRemap']
-
-[[group]]
 entities = [
     's3_beach_progression_pickup_collectible_codex_1',
     'sandbox_game_pickup_collectible_codex_1',

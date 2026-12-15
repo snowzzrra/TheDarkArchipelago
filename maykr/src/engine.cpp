@@ -177,6 +177,11 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     auto perk_type_match = text.find("perks", decl_pattern, "idDeclPerk");
     auto status = text.find("statusEffect", decl_pattern, "idDeclStatusEffect");
     auto notification = text.find("notification", decl_pattern, "idDeclNotification2");
+    auto shield_throw = text.find("shieldThrow", decl_pattern, "idDeclAbility_ShieldThrow");
+    auto damage = text.find("damage", decl_pattern, "idDeclDamage");
+    auto prop_item = text.find("propItem", decl_pattern, "idDeclProp_ItemPickupComponent");
+    auto marker = text.find("automapProperties", decl_pattern, "idDeclAutomapProperties");
+    init_use = text.find("initUse", "41 57 48 83 EC 40 48 8B 81 A8 00 00 00 4C 8B F9 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 5C 24 58 48 8B 18 4C 89 6C 24 28 4C 8B A9 00 09 00 00");
     auto show = text.find("showNotification", "E8 ?? ?? ?? ?? 48 8B 93 48 01 00 00 48 8B C8 4C 8D 82 88 00 00 00 E8 ?? ?? ?? ?? B0 01");
     auto entity = text.find("entityDef", "4C 8D 05 ?? ?? ?? ?? 48 8D 44 24 40 C7 44 24 54 01 00 00 00 48 89 44 24 28 48 8D 15 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 44 24 58 01 00 00 00 48 8D 0D ?? ?? ?? ??", "idDeclEntityDef");
     spawn_entity = text.find("spawnEntity", "40 55 53 56 41 54 41 57 48 8D AC 24 40 FF FF FF 48 81 EC C0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 B0 00 00 00 48 8B 41 10");
@@ -252,6 +257,10 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     perk_type = relative(perk_type_match + 33);
     entity_type = relative(entity + 54);
     notification_type = relative(notification + 33);
+    throw_type = relative(shield_throw + 33);
+    damage_type = relative(damage + 33);
+    pickup_type = relative(prop_item + 33);
+    marker_type = relative(marker + 33);
     notification_menu = relative(show + 5);
     show_notification = relative(show + 27);
     status_type = relative(status + 33);
@@ -274,7 +283,7 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     life_item = relative(life_item_match + 22);
 }
 
-bool Game::compile_graph(Ptr decls) {
+bool Game::compile_graph(Ptr decls) const {
     // the descriptor key uses decl names, so an edited graph can still load vanilla bytecode
     for (int i = 0; i < 8; ++i) {
         auto decl = field(decls, i * sizeof(Ptr));
@@ -286,7 +295,7 @@ bool Game::compile_graph(Ptr decls) {
             name.starts_with("maps/game/sp/m2b_hebeth_atlan/") ||
             name.starts_with("maps/prefabs/gameplay/progression/mobile_armament_pod/") ||
             name.starts_with("maps/prefabs/gameplay/progression/gold_large/") ||
-            name.starts_with("maps/prefabs/gameplay/keycards/secret_key/")) {
+            (randomize_keys && name.starts_with("maps/prefabs/gameplay/keycards/secret_key/"))) {
             if (name.ends_with("/objective_info_logic_quest") || name.ends_with("/objective_info_logic_1") ||
                 name.ends_with("/game_info_logic_starting_area") || name.ends_with("/___logic_mobile_armament_pod______"))
                 log_line(std::format("Compiling logic from decl: {}", name));
@@ -354,7 +363,46 @@ std::string Game::pickup_command(Ptr prop, int chapter) const {
     if (!prop || it == catalog.chapters.end() || it->second.pickups.empty()) return {};
     const auto name = call<const char*>(method(prop, 0x100), prop);
     if (!name || strnlen_s(name, 512) == 512 || !it->second.pickups.contains(name)) return {};
+    if (!randomize_keys && catalog.secret_keys.contains(name)) return {};
     return std::string("tda_check ") + name;
+}
+
+void Game::prepare_key(Ptr prop) const {
+    if (!randomize_keys || !prop) return;
+    const auto component = field(prop, 0x900);
+    const auto type = component ? field<const char*>(component, 8) : nullptr;
+    if (!type || std::strcmp(type, "propitem/keycard/secret")) return;
+    const auto data = field(prop, 0x40);
+    const auto name = data ? field<const char*>(data, 0x40) : nullptr;
+    if (!name || !catalog.secret_keys.contains(name)) return;
+    auto check = call<Ptr>(find_decl, pickup_type, "propitem/archipelago/check", 1);
+    auto marker = call<Ptr>(find_decl, marker_type, "archipelago/pickup", 1);
+    if (!check || !marker) throw std::runtime_error("Missing Secret Key pickup resources.");
+    field(prop, 0x900) = check;
+    field(prop, 0x108) = marker;
+    log_line("Secret Key pickup set to Archipelago.");
+}
+
+void Game::set_throw_damage(bool enabled) {
+    if (enabled == throw_enabled && (enabled || map == throw_map)) return;
+    auto ability = call<Ptr>(find_decl, throw_type, "ability_shieldthrow", 1);
+    auto harmless = call<Ptr>(find_decl, damage_type, "damage/archipelago/return", 1);
+    auto kill = call<Ptr>(find_decl, damage_type, "damage/shield/impact_insta_kill", 1);
+    auto trace = call<Ptr>(find_decl, damage_type, "damage/shield/early_recall_cylindrical", 1);
+    if (!ability || !harmless || !kill || !trace) throw std::runtime_error("Missing Shield Throw resources.");
+
+    // fodder, passthrough and recall bypass the material interaction table
+    auto& fodder = field(ability, 0x510 + 0x100);
+    auto& passthrough = field(ability, 0x510 + 0x108);
+    auto& recall = field(ability, 0x7b8 + 0x10);
+    if ((fodder != kill && fodder != harmless) || (passthrough != trace && passthrough != harmless) ||
+        (recall != trace && recall != harmless))
+        throw std::runtime_error("Unrecognized Shield Throw damage fields.");
+    fodder = enabled ? kill : harmless;
+    passthrough = recall = enabled ? trace : harmless;
+    throw_map = map;
+    throw_enabled = enabled;
+    log_line(enabled ? "Shield Throw damage enabled." : "Shield Throw damage locked.");
 }
 
 bool Game::targets_ai(Ptr target, Ptr actor) const {

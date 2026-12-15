@@ -105,6 +105,15 @@ Catalog::Catalog(const fs::path& file) {
         if (data.family == "bonus_gold")
             data.actions.push_back({Action::currency, wallets.at(entry.at("key").get<std::string>()), entry.at("amount")});
     }
+    for (const auto& entry : campaign->at("items")) {
+        if (entry.at("action") != "shield") continue;
+        for (const auto& name : entry.at("base_capabilities").get<std::vector<std::string>>()) {
+            auto it = std::ranges::find_if(items, [&](const auto& pair) { return pair.second.name == name; });
+            if (it == items.end() || it->second.family != "shield_ability")
+                throw std::runtime_error("Unknown base shield capability.");
+            shield_capabilities.push_back(it->first);
+        }
+    }
     for (const auto& chapter : campaign->at("chapters")) {
         int n = chapter.at("number");
         if (n > campaign->at("published_through").get<int>()) continue;
@@ -124,6 +133,7 @@ Catalog::Catalog(const fs::path& file) {
             if (loc.contains("physical")) source.physical.emplace(loc.at("id").get<Id>(), loc.at("physical").get<Counts>());
             const auto entity = loc.at("entity").get<std::string>();
             if (loc.value("event", "") == "EntityOnPickUp") source.pickups.insert(entity);
+            if (loc.at("category") == "Secret Key") secret_keys.emplace(entity, loc.at("id").get<Id>());
             check(n, "tda_check " + entity, loc);
         }
     }
@@ -172,6 +182,8 @@ std::set<Id> Catalog::locations(const Json& slot) const {
         (order != "chapter_access" && (starts != std::set{route.front()} || slot.at("goal_chapter_as_item") != false)) ||
         (mode != "soft" && mode != "hardcore") || !slot.at("death_link").is_boolean() ||
         !slot.at("goal_chapter_as_item").is_boolean() || loadout.size() != 3 ||
+        (slot.contains("split_shield_saw_capabilities") && !slot.at("split_shield_saw_capabilities").is_boolean()) ||
+        (slot.contains("add_secret_keys_to_pool") && !slot.at("add_secret_keys_to_pool").is_boolean()) ||
         !items.at(loadout[0]).starter || items.at(loadout[0]).family != "weapon" || items.at(loadout[1]).family != "melee" ||
         items.at(loadout[2]).family != "shield")
         throw std::runtime_error("Unsupported slot data.");
@@ -183,6 +195,8 @@ std::set<Id> Catalog::locations(const Json& slot) const {
         for (const auto& mission : chapters.at(n).missions) result.insert(mission.location);
     for (const auto& [source, id] : checks)
         if (!source.first || active.contains(source.first)) result.insert(id);
+    if (!slot.value("add_secret_keys_to_pool", true))
+        for (const auto& [entity, id] : secret_keys) result.erase(id);
     return result;
 }
 }

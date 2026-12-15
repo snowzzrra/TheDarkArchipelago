@@ -92,6 +92,7 @@ struct Bridge {
     Node execute;
     Descriptor find_graph, load_graph;
     Pickup pick_up;
+    void (*init_use)(Ptr);
     RewardUser reward_user;
     Purchase purchase;
     ChargeTarget charge_target;
@@ -182,6 +183,7 @@ struct Bridge {
             else if (!chapter) reason = "This map is unavailable. Select a chapter from this room.";
             else if (!c->accessible(chapter)) reason = "Chapter locked. Select an unlocked chapter for this room.";
             else {
+                if (!button) engine.randomize_keys = c->room.options.value("add_secret_keys_to_pool", true);
                 result.open = true;
                 result.finished = c->progress.finished.contains(chapter);
                 result.next = chapter == c->destination();
@@ -276,8 +278,10 @@ struct Bridge {
         c->tick(current, engine);
         const auto candidate = playing_ap && !exit ? engine.contact(current, *c) : nullptr;
         if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
-        environment_only = current.player && selected(current.save) && current.chapter &&
-            runtime.catalog.chapters.at(current.chapter).slayer && !c->owns("Shield Charge")
+        const bool slayer = current.player && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer;
+        engine.set_throw_damage(!slayer || !c->room.options.value("split_shield_saw_capabilities", true) ||
+                                c->owns("Shield Throw Damage"));
+        environment_only = slayer && !c->owns("Shield Charge")
             ? reinterpret_cast<Ptr>(current.player) : nullptr;
         guard.unlock();
         if (candidate && !runtime.stopped) {
@@ -313,6 +317,8 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
                 else if (!c->reserve(save, b.engine.occupied(menu))) {
                     selected = nullptr;
                     reason = save + " contains a save outside this room. Choose an empty slot.";
+                } else {
+                    b.engine.randomize_keys = c->room.options.value("add_secret_keys_to_pool", true);
                 }
             }
         }
@@ -495,11 +501,11 @@ void execute_args(Ptr system, const Args* args, Ptr source) {
 }
 
 Ptr find_graph(Ptr decls) {
-    return Game::compile_graph(decls) ? nullptr : bridge->find_graph(decls);
+    return bridge->engine.compile_graph(decls) ? nullptr : bridge->find_graph(decls);
 }
 
 Ptr load_graph(Ptr decls) {
-    return Game::compile_graph(decls) ? nullptr : bridge->load_graph(decls);
+    return bridge->engine.compile_graph(decls) ? nullptr : bridge->load_graph(decls);
 }
 
 void node(Ptr first, Ptr second, Ptr context) {
@@ -564,6 +570,14 @@ bool purchase(Ptr request) {
         else log_line("Shrine debit mismatch. Check withheld.");
     } catch (...) { b.runtime.fail("Cannot verify the Shrine payment."); }
     return paid;
+}
+
+void init_use(Ptr prop) {
+    auto& b = *bridge;
+    try {
+        if (!b.runtime.stopped) b.engine.prepare_key(prop);
+    } catch (const std::exception& e) { b.runtime.fail(e.what()); }
+    b.init_use(prop);
 }
 
 bool pickup(Ptr prop, Ptr actor, bool feedback) {
@@ -676,6 +690,7 @@ void install(Bridge& b) {
     hook("logic", b.engine.logic, node, b.execute);
     hook("findGraph", b.engine.find_graph, find_graph, b.find_graph);
     hook("loadGraph", b.engine.load_graph, load_graph, b.load_graph);
+    hook("initUse", b.engine.init_use, init_use, b.init_use);
     hook("pickup", b.engine.pickup, pickup, b.pick_up);
     hook("reward", b.engine.reward_user, reward_user, b.reward_user);
     hook("purchase", b.engine.purchase, purchase, b.purchase);

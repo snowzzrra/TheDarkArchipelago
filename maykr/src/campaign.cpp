@@ -14,6 +14,9 @@ Json identity(const Room& room) {
 
 Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
     : catalog(catalog), room(std::move(id)), locations(catalog.locations(room.options)), account(account) {
+    loadout = room.options.at("loadout").get<std::vector<Id>>();
+    if (!room.options.value("split_shield_saw_capabilities", true))
+        loadout.insert(loadout.end(), catalog.shield_capabilities.begin(), catalog.shield_capabilities.end());
     const auto directory = account / component(room.seed) /
         (std::to_string(room.team) + "-" + std::to_string(room.player));
     fs::create_directories(directory);
@@ -136,11 +139,13 @@ void Campaign::reconcile(size_t first, const std::vector<Receipt>& items, const 
     for (size_t i = 0; i < items.size(); ++i) {
         if (!catalog.items.contains(items[i].item))
             throw std::runtime_error("Unsupported item ID " + std::to_string(items[i].item));
+        if (catalog.items.at(items[i].item).family == "secret_key" && !room.options.value("add_secret_keys_to_pool", true))
+            throw std::runtime_error("Unexpected randomized Secret Key.");
         if (first + i < history.size() && history[first + i] != items[i])
             throw std::runtime_error("Server item history conflicts with this campaign.");
     }
     if (!first) {
-        for (Id id : room.options.at("loadout"))
+        for (Id id : loadout)
             if (std::ranges::count_if(items, [id](const Receipt& r) { return r.item == id && r.location == -2; }) != 1)
                 throw std::runtime_error("Starting inventory does not match the room.");
     }
@@ -399,7 +404,6 @@ void Campaign::deliver(int chapter, Engine& engine) {
         }
     }
     if (!chapter) return;
-    const auto& loadout = room.options.at("loadout");
     for (Id starter : loadout) {
         for (size_t i = progress.next; i < progress.history.size(); ++i) {
             const auto& r = progress.history[i];

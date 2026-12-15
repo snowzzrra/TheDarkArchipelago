@@ -66,6 +66,8 @@ struct Catalog {
     int chapter(std::string map) const;
     std::set<Id> locations(const Json& slot) const;
     std::map<Id, Item> items;
+    std::vector<Id> shield_capabilities;
+    std::map<std::string, Id, std::less<>> secret_keys;
     std::map<Id, Price> prices;
     std::map<Id, std::string> location_names;
     std::map<std::string, Id, std::less<>> scout_strings;
@@ -153,6 +155,7 @@ public:
     bool selected(const std::string& native) const { return !native.empty() && native == reservation; }
 private:
     fs::path file, account;
+    std::vector<Id> loadout;
     std::string reservation;
     void* lock = nullptr;
     std::string last_prompt;

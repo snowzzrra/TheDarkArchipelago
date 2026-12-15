@@ -19,7 +19,11 @@ public:
     void append_scout(Ptr text, const std::string& reward) const;
     void test_command(std::string_view name);
     bool feed_text(const char* path, Ptr result);
-    static bool compile_graph(Ptr decls);
+    bool compile_graph(Ptr decls) const;
+    std::atomic_bool randomize_keys = false;
+    Ptr init_use;
+    void prepare_key(Ptr prop) const;
+    void set_throw_damage(bool enabled);
     Ptr overlay, overlay_return;
     Ptr new_game, new_game_return, resume, chapter_button, end_button, map_change, lookup;
     Ptr continue_slot, can_continue, continue_check, slot_check;
@@ -81,6 +85,9 @@ private:
     std::atomic<Ptr> hidden_tutorials = nullptr;
     int saved_tutorials = 0;
     Ptr give, perk_type, find_decl, owns_perk, add_perk, activate_perk;
+    Ptr throw_type, damage_type, pickup_type, marker_type;
+    Ptr throw_map = nullptr;
+    bool throw_enabled = true;
     Ptr stat_id, balance, credit, quest_system, unlock, life_item, add_life, difficulty;
     Ptr slot_stats, stat_record, notarget, ai_event, post_event;
     Ptr entity_type, spawn_entity, status_type, gain_status;
