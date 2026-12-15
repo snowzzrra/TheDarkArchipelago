@@ -84,8 +84,14 @@ Each room keeps its own progress, so a new room never touches your other campaig
 ### 0.2.x — Revelations
 
 - The DLC campaign and the Chain Spear in the base campaign.
+- Soft logic balance ranks each level, so random campaigns are still fair.
 
 ### 0.3.x — Killsanity and Enemizer
+
+- Randomize Enemies along the campaign regardless of level, offering standard presets
+  or a customizable option creator.
+- Enhance Combat Logic to better balance enemy randomization with the player's loadout.
+- Add in checks per each milestone of enemy kills, customizable.
 
 ### 0.4.x — Final content
 
@@ -103,8 +109,12 @@ Each room keeps its own progress, so a new room never touches your other campaig
   [Atlan modding tools](https://github.com/FlavorfulGecko5/EntityAtlan).
 - Tsuda Kageyu for [MinHook](https://github.com/TsudaKageyu/minhook).
 - The DOOM Modding community for the wiki material and general knowledge.
+- Special thanks for Zwip-Zwap Zapony and Alby for the initial guidance
+  while I was working in DOOM Eternal AP, which continues to be the base
+  this project builds upon.
 - Meta (from the AP After Dark Discord server) for the Archipelago Logo 3D model.
-- Everyone who played and tested DOOM Eternal Archipelago. This one exists because of you.
+- Everyone who played, tested and gave feedback on DOOM Eternal AP. This one exists 
+  because of you.
 
 ## 7. License
 
