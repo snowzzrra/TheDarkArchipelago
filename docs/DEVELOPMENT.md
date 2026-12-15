@@ -44,6 +44,9 @@ Atlan Resource Extractor, pointing `input_folder` to your game install and
 Each room keeps its state in
 `%LOCALAPPDATA%\TheDarkArchipelago\campaigns\<SteamID>\<seed>\<team>-<slot>\`.
 Checks made offline wait there and are sent on reconnect.
+If the server loads an older save, Maykr can resend local checks whose rewards have
+not started. The saved history must match up to the missing entries. A missing
+remote item, a partial or completed delivery, or a conflicting receipt stops sync.
 
 ### How a check works in the game
 
@@ -53,6 +56,10 @@ player. Both paths look up the same chapter and entity in `catalog.json`, so the
 campaign records the location once. `maykr.log` shows which path fired, when Maykr
 sent the check and when the server confirmed it.
 
+In the linked campaign, Maykr checks nearby pickups against the player's feet and
+view height. The game decides whether to accept the pickup. Noclip skips this
+contact check. Each Archipelago pickup uses the small gold sound.
+
 Maykr reads the Shrine balance before and after a successful purchase. Only a
 debit matching the catalog price earns a check. A server check alone cannot pay
 for a local upgrade. Maykr scouts placements without creating hints.
@@ -61,6 +68,21 @@ The campaign tracks each received item by index and saves each step of a deliver
 After loading a checkpoint, Maykr checks for missing permanent unlocks. It skips
 consumables and wallet credits during that check. If a delivery was interrupted,
 inspect the save before choosing `tda_recover <index> applied` or `tda_recover <index> retry`.
+The item feed shows new receipts as `Queued` while a credit awaits confirmation.
+
+### Preview the 3D pickup
+
+After applying the mod with Atlan, run the following from the project root. Keep
+`ArchipelagoLogo_prepared.obj` next to its matching `archipelago_logo_atlas.png`.
+Choose a new output directory outside the game.
+
+```powershell
+python tools/stage_logo.py <path-to-obj> --gamedir <game-folder> --output <staging-folder>
+```
+
+The tool builds a 1.60 m logo and verifies the model, texture streams and map
+references in a copy of the local archives. Keep these files together and private.
+Applying mods again with Atlan rebuilds the archives from the loose mod.
 
 ## Where things are
 

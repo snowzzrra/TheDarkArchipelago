@@ -12,7 +12,8 @@ FILES = ROOT / "content" / "files"
 OUTPUT = ROOT / "build" / "logo"
 PICKUP = "art/pickups/archipelago"
 MATERIAL = f"{PICKUP}/logo"
-HEIGHT = 0.5
+HEIGHT = 1.60
+LIFT = 0.50 + HEIGHT / 2
 KRAKEN = 8
 
 
@@ -57,7 +58,9 @@ def read_obj(path):
     bounds = [(min(axis), max(axis)) for axis in zip(*positions)]
     scale = HEIGHT / (bounds[2][1] - bounds[2][0])
     center = [(lo + hi) / 2 for lo, hi in bounds]
-    positions = [tuple(x * scale for x in subtract(p, center)) for p in positions]
+    # keep the pickup trigger at its authored position while the mesh floats above it
+    positions = [((x - center[0]) * scale, (y - center[1]) * scale, (z - center[2]) * scale + LIFT)
+                 for x, y, z in positions]
     return positions, uvs, normals, faces
 
 
@@ -152,14 +155,19 @@ def model_header(material, vertex_count, index_count, transform, raw_size, packe
     return header
 
 
-def build(obj, gamedir):
+def encode(obj, gamedir, material):
     raw, vertices, indices, transform = geometry(*read_obj(obj))
     stream = compress(raw, gamedir)
-    material = (FILES / f"decls/material2/{MATERIAL}.decl").read_bytes()
     model = model_header(material, vertices, indices, transform, len(raw), len(stream))
     header = pack("<4sIIIQQ", b"ATDB", 1, 81, 1, len(model), len(model))
     # the highest detail stream uses key (4, 0), even with a single LOD
     entry = pack("<QQ40xII", 4, 0, len(header) + 64 + len(model), len(stream))
+    return header + entry + model + stream, vertices, indices
+
+
+def build(obj, gamedir):
+    material = (FILES / f"decls/material2/{MATERIAL}.decl").read_bytes()
+    atdb, vertices, indices = encode(obj, gamedir, material)
     atlas = (obj.parent / "archipelago_logo_atlas.png").read_bytes()
     images = OUTPUT / "image" / PICKUP
     images.mkdir(parents=True, exist_ok=True)
@@ -167,7 +175,7 @@ def build(obj, gamedir):
     (images / "logo_e.tga$bc1srgb$streamed$mtlkind=bloommask~FMT_BC1_SRGB~TMK_BLOOMMASK").write_bytes(atlas)
     target = OUTPUT / f"model/{MATERIAL}.lwo"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(header + entry + model + stream)
+    target.write_bytes(atdb)
     print(f"Built {target} ({vertices} vertices, {indices // 3} triangles)")
 
 
