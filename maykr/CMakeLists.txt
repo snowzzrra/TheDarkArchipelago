@@ -25,6 +25,15 @@ find_path(ASIO_INCLUDE_DIR asio.hpp REQUIRED)
 find_path(VALIJSON_INCLUDE_DIR valijson/validator.hpp REQUIRED)
 
 set(MAYKR_SOURCES src/config.cpp src/campaign.cpp src/catalog.cpp src/ap_session.cpp)
+if(CMAKE_GENERATOR MATCHES "Ninja")
+    # localized MSVC include output can leave Ninja without header dependencies
+    set_property(SOURCE ${MAYKR_SOURCES} src/engine.cpp src/hooks.cpp tests/campaign.cpp tools/client.cpp
+        APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/maykr.h")
+    set_property(SOURCE src/engine.cpp src/hooks.cpp
+        APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine.h")
+    set_property(SOURCE src/engine.cpp
+        APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pickups.inl")
+endif()
 add_library(maykr STATIC ${MAYKR_SOURCES})
 target_include_directories(maykr PUBLIC src PRIVATE third_party/apclientpp third_party/wswrap/include
     ${WEBSOCKETPP_INCLUDE_DIR} ${ASIO_INCLUDE_DIR} ${VALIJSON_INCLUDE_DIR})
