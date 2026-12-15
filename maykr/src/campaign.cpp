@@ -25,9 +25,17 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
         if (fs::exists(file)) {
             auto data = Json::parse(std::ifstream(file));
             if (data.at("room") != identity(room)) throw std::runtime_error("Campaign identity or settings changed.");
-            progress = data.at("progress").get<Progress>();
-            if (progress.next > progress.history.size() || progress.uncertain < -1 ||
-                (progress.uncertain >= 0 && !progress.steps.contains(progress.uncertain)) ||
+            auto& saved = data.at("progress");
+            auto& held = saved.at("uncertain");
+            if (held.is_number_integer()) {
+                const auto index = held.get<int64_t>();
+                if (index < -1) throw std::runtime_error("Invalid recovery index.");
+                held = index < 0 ? Json::array() : Json::array({index});
+            }
+            if (!held.is_array()) throw std::runtime_error("Invalid recovery list.");
+            progress = saved.get<Progress>();
+            if (progress.next > progress.history.size() ||
+                !std::ranges::all_of(progress.uncertain, [&](size_t i) { return progress.steps.contains(i); }) ||
                 !std::ranges::includes(locations, progress.local) ||
                 !std::ranges::includes(progress.local, progress.pending))
                 throw std::runtime_error("Invalid local campaign progress.");
@@ -69,7 +77,11 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
 Campaign::~Campaign() { CloseHandle(lock); }
 
 void Campaign::save() const {
-    store(file, {{"room", identity(room)}, {"progress", progress}});
+    Json saved = progress;
+    // older clients can safely resume a single interrupted delivery
+    if (progress.uncertain.size() <= 1)
+        saved["uncertain"] = progress.uncertain.empty() ? -1 : int64_t(*progress.uncertain.begin());
+    store(file, {{"room", identity(room)}, {"progress", std::move(saved)}});
 }
 
 fs::path Campaign::reservation_path(const std::string& native) const {
@@ -90,7 +102,7 @@ bool Campaign::reserve(const std::string& native, bool occupied) {
     if (!reservation.empty() && !selected(native) && reservation != "simulation" && owns_save(reservation))
         fs::remove(reservation_path(reservation));
     progress.save.clear();
-    verifying_credit = false;
+    verifying_credit = -1;
     reservation = native;
     restore = true;
     return true;
@@ -139,6 +151,8 @@ void Campaign::reconcile(size_t first, const std::vector<Receipt>& items, const 
                 throw std::runtime_error("Server history is shorter than this campaign.");
         }
         history.resize(items.size());
+        std::erase_if(retries, [&](const auto& retry) { return retry.first >= history.size(); });
+        std::erase_if(notices, [&](const Notice& n) { return n.index != size_t(-1) && n.index >= history.size(); });
         progress.pending.insert(missing.begin(), missing.end());
     }
     for (size_t i = old; i < first + items.size(); ++i) history.push_back(items[i - first]);
@@ -188,7 +202,7 @@ void Campaign::finish(int chapter) {
     progress.finished.insert(chapter);
     save();
     if (chapter == room.options.at("chapters").back()) {
-        notices.push_front("VICTORY - Campaign complete!");
+        notices.push_front({Notice::victory, "Campaign complete", "All objectives secured"});
         next_notice = {};
     }
 }
@@ -197,12 +211,16 @@ void Campaign::signal(const Frame& frame, const std::string& command, int spent)
     if (!ready || !frame.chapter || frame.save.empty()) return;
     confirm(frame);
     if (frame.save != progress.save || !accessible(frame.chapter)) return;
-    if (progress.uncertain >= 0 && !verifying_credit) {
-        const auto prefix = "tda_recover " + std::to_string(progress.uncertain) + " ";
-        if (command == prefix + "applied" || command == prefix + "retry") {
-            auto index = size_t(progress.uncertain);
-            progress.uncertain = -1;
-            if (command == prefix + "applied") complete(index);
+    if (command.starts_with("tda_recover ") && verifying_credit < 0) {
+        for (auto i : progress.uncertain) {
+            const auto prefix = "tda_recover " + std::to_string(i) + " ";
+            if (command != prefix + "applied" && command != prefix + "retry") continue;
+            progress.uncertain.erase(i);
+            reviews.erase(i);
+            std::erase_if(notices, [&](const Notice& notice) {
+                return notice.kind == Notice::review && notice.index == i;
+            });
+            if (command == prefix + "applied") complete(i);
             save();
             return;
         }
@@ -287,19 +305,25 @@ bool Campaign::restore_inventory(int chapter, Engine& engine) const {
 
 void Campaign::deliver(int chapter, Engine& engine) {
     auto apply = [&](size_t i) {
+        if (progress.uncertain.contains(i)) return false;
+        if (auto retry = retries.find(i); retry != retries.end()) {
+            if (Clock::now() < retry->second) return false;
+            retries.erase(retry);
+        }
         progress.steps.try_emplace(i, 0);
         const auto action = delivery(i, progress.steps.at(i));
         // a crash after the effect needs a save check before we can retry it
-        progress.uncertain = static_cast<int>(i);
+        progress.uncertain.insert(i);
         save();
         const auto result = engine.apply(action);
-        verifying_credit = result == Result::pending;
-        if (verifying_credit || result == Result::uncertain) return true;
-        progress.uncertain = -1;
+        if (result == Result::pending) verifying_credit = static_cast<int>(i);
+        if (result == Result::pending || result == Result::uncertain) return true;
+        progress.uncertain.erase(i);
         if (result == Result::applied) complete(i);
+        else if (!progress.steps.at(i)) progress.steps.erase(i);
         save();
         if (result == Result::applied) return true;
-        next_try = Clock::now() + std::chrono::seconds(2);
+        retries[i] = Clock::now() + std::chrono::seconds(2);
         return false;
     };
     for (size_t i = progress.next; i < progress.history.size(); ++i) {
@@ -320,12 +344,16 @@ void Campaign::deliver(int chapter, Engine& engine) {
         }
     }
     for (size_t i = progress.next; i < progress.history.size(); ++i) {
-        if (applied(i)) continue;
+        if (applied(i) || progress.uncertain.contains(i)) continue;
         const auto& receipt = progress.history[i];
         if (receipt.location == -2 && std::find(loadout.begin(), loadout.end(), receipt.item) != loadout.end()) continue;
         const auto& item = catalog.items.at(receipt.item);
         if (item.chapter && chapter != item.chapter) continue;
         if (std::ranges::any_of(item.needs, [&](const auto& name) { return !owns(name); })) continue;
+        if (item.family == "currency" && std::ranges::any_of(progress.uncertain, [&](size_t held) {
+            auto action = delivery(held, progress.steps.at(held));
+            return action.kind == Action::currency && action.key == item.actions.front().key;
+        })) continue;
         if (apply(i)) return;
     }
 }
@@ -342,7 +370,7 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     confirm(frame);
     const bool bound = !frame.save.empty() && frame.save == progress.save;
     if (!bound || last_chapter != frame.chapter || last_player != frame.player) {
-        verifying_credit = false;
+        verifying_credit = -1;
         last_chapter = frame.chapter;
         last_player = frame.player;
         restore = true;
@@ -364,35 +392,32 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     if ((frame.playing || goal()) && !notices.empty() && now >= next_notice) {
         engine.announce(notices.front());
         notices.pop_front();
-        next_notice = now + std::chrono::seconds(3);
+        next_notice = now + std::chrono::milliseconds(1650);
     }
-    if (verifying_credit) {
-        const auto i = progress.uncertain;
+    if (verifying_credit >= 0) {
+        const size_t i = verifying_credit;
         const auto result = engine.verify_credit(delivery(i, progress.steps.at(i)));
-        if (result == Result::pending) return;
-        verifying_credit = false;
+        if (result != Result::pending) verifying_credit = -1;
         if (result == Result::applied) {
-            progress.uncertain = -1;
+            progress.uncertain.erase(i);
             complete(i);
             save();
         }
     }
     const bool playable = frame.playing && accessible(frame.chapter) && catalog.chapters.at(frame.chapter).slayer;
-    const bool can_try = now >= next_try;
+    const bool can_try = now >= next_try && verifying_credit < 0;
     // retry missing gear independently of pending receipts
     if (playable && restore && can_try) {
         restore = !restore_inventory(frame.chapter, engine);
         if (restore) next_try = now + std::chrono::seconds(2);
     }
-    if (progress.uncertain >= 0) {
-        if (now < next_notice) return;
-        const auto i = progress.uncertain;
-        const auto& item = catalog.items.at(progress.history.at(i).item);
-        auto name = item.name;
-        if (item.actions.size() > 1) name += " (" + delivery(i, progress.steps.at(i)).key + ")";
-        prompt("Check " + name + ". Enter tda_recover " + std::to_string(i) +
-               " applied or tda_recover " + std::to_string(i) + " retry.");
-        return;
+    if (playable) {
+        for (auto i : progress.uncertain) {
+            if (int(i) == verifying_credit) continue;
+            if (!reviews.insert(i).second) continue;
+            const auto& item = catalog.items.at(progress.history.at(i).item);
+            notices.push_back({Notice::review, item.name, "Verify inventory  /  tda_recover " + std::to_string(i) + " applied or retry", i});
+        }
     }
     last_prompt.clear();
     if (!playable) {

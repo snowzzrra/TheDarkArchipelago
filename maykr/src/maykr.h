@@ -67,6 +67,7 @@ struct Catalog {
     std::set<Id> locations(const Json& slot) const;
     std::map<Id, Item> items;
     std::map<Id, Price> prices;
+    std::map<Id, std::string> location_names;
     std::map<std::string, Id, std::less<>> scout_strings;
     std::map<int, Chapter> chapters;
     std::map<std::pair<int, std::string>, Id> checks;
@@ -93,7 +94,7 @@ struct Progress {
     size_t next = 0;
     std::set<size_t> delivered;
     std::map<size_t, size_t> steps;
-    int uncertain = -1;
+    std::set<size_t> uncertain;
     NLOHMANN_DEFINE_TYPE_INTRUSIVE(Progress, save, local, pending, finishing, finished, history, next, delivered, steps, uncertain)
 };
 
@@ -105,12 +106,17 @@ struct Frame {
     int difficulty = 0;
 };
 enum class Result { applied, retry, pending, uncertain };
+struct Notice {
+    enum Kind { received, sent, victory, review } kind;
+    std::string title, detail;
+    size_t index = size_t(-1);
+};
 struct Engine {
     virtual Result apply(const Action& action) = 0;
     virtual Result verify_credit(const Action&) { return Result::uncertain; }
     virtual bool restore(const Action&) { return true; }
     virtual void notify(const std::string& message) = 0;
-    virtual void announce(const std::string& message) { notify(message); }
+    virtual void announce(const Notice& message) { notify(message.title); }
     virtual bool death(bool hardcore) = 0;
     virtual bool completed(const std::string&) const { return false; }
     virtual ~Engine() = default;
@@ -130,7 +136,7 @@ public:
     Clock::time_point incoming{};
     std::set<Id> reported;
     std::set<Id> confirmed;
-    std::deque<std::string> notices;
+    std::deque<Notice> notices;
     void reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked);
     void acknowledge(const std::set<Id>& checked);
     void signal(const Frame& frame, const std::string& command, int spent = 0);
@@ -151,7 +157,10 @@ private:
     std::string last_prompt;
     uintptr_t last_player = 0;
     int last_chapter = 0;
-    bool restore = true, verifying_credit = false;
+    bool restore = true;
+    int verifying_credit = -1;
+    std::set<size_t> reviews;
+    std::map<size_t, Clock::time_point> retries;
     Clock::time_point suppress_until{}, next_try{}, next_mission{}, next_notice{};
     void save() const;
     fs::path reservation_path(const std::string& native) const;

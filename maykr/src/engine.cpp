@@ -1,6 +1,7 @@
 #include "engine.h"
 
 #include <windows.h>
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstring>
@@ -174,8 +175,6 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     give = text.find("give", "40 53 55 56 41 54 48 81 EC 88 00 00 00 48 8B 01 49 8B F0 48 8B DA 4C 8B E1 FF 90 D0 0E 00 00");
     constexpr auto decl_pattern = "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 30 C4 04 00";
     auto perk_type_match = text.find("perks", decl_pattern, "idDeclPerk");
-    auto notification_match = text.find("notificationType", decl_pattern, "idDeclNotification2");
-    auto show_match = text.find("showNotification", "E8 ?? ?? ?? ?? 48 8B 93 48 01 00 00 48 8B C8 4C 8D 82 88 00 00 00 E8 ?? ?? ?? ?? B0 01 48 83 C4 20 5B C3");
     auto find_decl_match = text.find("findDecl", "41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B C0 49 8B D4");
     auto perk = text.find("addPerk", "48 8B 17 48 8B CB E8 ?? ?? ?? ?? 88 06 45 33 C9 48 8B 17 45 33 C0 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
     auto activate_perk_match = text.find("activatePerk", "48 8B 17 45 33 C9 C6 44 24 30 01 41 B0 01 C6 44 24 28 00 48 8B CB C6 44 24 20 00 E8 ?? ?? ?? ??");
@@ -241,9 +240,6 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     pin_index = relative(pin_index_match + 37);
     pin_value = relative(pin_value_match + 12);
     perk_type = relative(perk_type_match + 33);
-    notification_type = relative(notification_match + 33);
-    notification_menu = relative(show_match + 5);
-    add_notification = relative(show_match + 27);
     find_decl = relative(find_decl_match + 17);
     owns_perk = relative(perk + 11);
     add_perk = relative(perk + 40);
@@ -529,61 +525,83 @@ void Game::toggle_noclip() {
     log_line(field<bool>(player, 0x8c8) ? "Noclip on." : "Noclip off.");
 }
 
-void Game::notify(const std::string& message) {
-    show(message, false);
-}
+namespace {
+struct Style {
+    const char* label;
+    float r, g, b;
+};
 
-void Game::announce(const std::string& message) {
-    log_line("Item feed: " + message);
-    show(message, true);
-}
+constexpr Style styles[] = {
+    {"RECEIVED", .576f, .922f, 1.f}, {"SENT", .651f, .969f, .918f},
+    {"VICTORY", 1.f, .9f, .51f}, {"VERIFY", 1.f, .54f, .42f}
+};
 
-void Game::item_text(Ptr text) {
-    std::scoped_lock guard(display);
-    if (!text || item_notice.empty()) return;
-    call<Ptr>(intern, text, item_notice.c_str());
-    if (last_notice.empty()) banner.clear();
-}
-
-void Game::show(const std::string& message, bool transient) {
-    std::unique_lock guard(display);
-    if (!transient && last_notice == message) return;
-    if (transient) last_notice.clear();
-    else last_notice = message;
-    std::string line = message.substr(0, 384);
-    for (char& c : line) if (static_cast<unsigned char>(c) < 32 || c == '^') c = ' ';
-    reinterpret_cast<void(*)(const char*, ...)>(console_print)("[Maykr] %s\n", line.c_str());
-    banner.clear();
-    for (unsigned char c : line) {
-        if ((c & 0xc0) != 0x80) banner += c < 127 ? char(c) : '?';
-        if (banner.size() >= 168) break;
+std::string hud_line(const std::string& text, size_t limit) {
+    std::string result;
+    for (unsigned char c : text) {
+        if ((c & 0xc0) == 0x80) continue;
+        if (result.size() == limit) return result.substr(0, limit - 3) + "...";
+        result += c >= 127 ? '?' : c < 32 || c == '^' ? ' ' : char(c);
     }
-    const auto now = Clock::now();
-    visible_until = now + std::chrono::seconds(transient ? 3 : 8);
-    fallback_at = now;
-    if (!transient || !player) return;
-    item_notice = line;
-    fallback_at += std::chrono::milliseconds(350);
-    guard.unlock();
+    return result;
+}
+}
 
-    auto decl = call<Ptr>(find_decl, notification_type, "archipelago/item", 1);
-    if (!decl || !field(decl, 0x88) || !field(decl, 0x90)) return;
-    auto menu = call<Ptr>(notification_menu);
-    if (menu) call<void>(add_notification, menu, decl, decl + 0x88);
+void Game::notify(const std::string& message) {
+    std::scoped_lock guard(display);
+    if (last_notice == message && Clock::now() < visible_until) return;
+    last_notice = message;
+    banner = hud_line(message, 168);
+    reinterpret_cast<void(*)(const char*, ...)>(console_print)("[Maykr] %s\n", banner.c_str());
+    visible_until = Clock::now() + std::chrono::seconds(8);
+}
+
+void Game::announce(const Notice& message) {
+    const auto text = std::format("{}  {}  /  {}", styles[message.kind].label, message.title, message.detail);
+    log_line("Item feed: " + text);
+    std::scoped_lock guard(display);
+    feed.push_front({{message.kind, hud_line(message.title, 46), hud_line(message.detail, 58)}, Clock::now()});
+    if (feed.size() > 3) feed.pop_back();
 }
 
 void Game::clear_notification() {
     std::scoped_lock guard(display);
     last_notice.clear();
-    item_notice.clear();
+    feed.clear();
     banner.clear();
     visible_until = {};
 }
 
 void Game::paint(Ptr canvas) {
     std::unique_lock guard(display, std::try_to_lock);
+    if (!guard || !canvas) return;
     const auto now = Clock::now();
-    if (!guard || !canvas || banner.empty() || now < fallback_at || now >= visible_until) return;
+    while (!feed.empty() && now - feed.back().start >= std::chrono::milliseconds(4900)) feed.pop_back();
+    float top = 334.f;
+    for (const auto& card : feed) {
+        const auto& note = card.notice;
+        const auto& style = styles[note.kind];
+        const float age = std::chrono::duration<float>(now - card.start).count();
+        const float enter = std::clamp(age / .18f, 0.f, 1.f);
+        const float alpha = enter * std::clamp((4.9f - age) / .65f, 0.f, 1.f);
+        const float left = 84.f - 22.f * (1.f - enter) * (1.f - enter);
+        const float accent[]{style.r, style.g, style.b, alpha};
+        const float white[]{.988f, 1.f, 1.f, alpha};
+        const float context[]{.843f, .945f, .941f, alpha};
+        const float ink[]{0.f, 0.f, 0.f, alpha * .92f};
+        auto draw = [&](float x, float y, const char* line, const float* color, float scale) {
+            call<void>(draw_string, canvas, x - 1.f, y - 1.f, line, ink, true, scale);
+            call<void>(draw_string, canvas, x + 2.f, y + 2.f, line, ink, true, scale);
+            call<void>(draw_string, canvas, x, y, line, color, true, scale);
+        };
+        draw(left, top, style.label, accent, 1.35f);
+        const char* symbol = note.kind == Notice::received ? "+" : note.kind == Notice::sent ? ">" : "!";
+        draw(left - 31.f, top + 24.f, symbol, accent, 2.05f);
+        draw(left, top + 24.f, note.title.c_str(), white, 2.05f);
+        draw(left, top + 60.f, note.detail.c_str(), context, 1.35f);
+        top += 105.f * enter;
+    }
+    if (banner.empty() || now >= visible_until) return;
     constexpr float shadow[]{0.f, 0.f, 0.f, 1.f};
     constexpr float color[]{0.65f, 1.f, 0.86f, 1.f};
     float y = 136.f;
@@ -653,6 +671,7 @@ Result Game::apply(const Action& action) {
         call<void>(stat_id, &stat, key);
         if (!stat.hash || !stat.name) return Result::retry;
         credit_before = call<int>(balance, player, &stat);
+        if (credit_before < 0) return Result::retry;
         call<void>(credit, player, &stat, action.amount, false, -1);
         // the game queues stat changes until its next update
         credit_deadline = Clock::now() + std::chrono::seconds(3);

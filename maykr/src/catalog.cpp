@@ -72,6 +72,7 @@ Catalog::Catalog(const fs::path& file) {
                 throw std::runtime_error("Ambiguous reward text.");
     };
     auto check = [&](int chapter, const std::string& command, const Json& data) {
+        location_names.emplace(data.at("id").get<Id>(), data.at("name").get<std::string>());
         if (!checks.emplace(std::make_pair(chapter, command), data.at("id").get<Id>()).second)
             throw std::runtime_error("Ambiguous location command.");
     };
@@ -94,6 +95,7 @@ Catalog::Catalog(const fs::path& file) {
         auto& source = chapters.at(n);
         for (const auto& loc : chapter.at("locations")) {
             if (loc.at("category") == "Mission Challenge") {
+                location_names.emplace(loc.at("id").get<Id>(), loc.at("name").get<std::string>());
                 preview(loc);
                 source.missions.push_back({loc.at("id"), loc.at("quest"), loc.value("collect", Counts{})});
                 continue;

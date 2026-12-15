@@ -118,7 +118,8 @@ int main(int argc, char** argv) try {
             print(Json{{"chapter", frame.chapter}, {"history", p.history.size()}, {"next", p.next},
                        {"open", open}, {"destination", c->destination()},
                        {"pending", p.pending}, {"local", p.local}, {"finished", p.finished},
-                       {"finishing", p.finishing}, {"uncertain", p.uncertain}, {"delivered", p.delivered},
+                       {"finishing", p.finishing}, {"uncertain", p.uncertain.empty() ? -1 : int(*p.uncertain.begin())},
+                       {"held", p.uncertain}, {"delivered", p.delivered},
                        {"goal", c->goal()}, {"sigils", engine.lives}, {"death_link", c->link}}.dump());
         } else if (command == "tda_buy") {
             auto check = runtime.catalog.checks.find({0, line});

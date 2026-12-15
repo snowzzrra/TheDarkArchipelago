@@ -20,12 +20,21 @@ include Village of Khalim. You can start with up to two chapters in this release
 ## Logic Difficulty
 
 Choose your difficulty and modifiers in the game. Tutorials stay off during the AP session.
-**Logic Difficulty** only changes what the generator expects you to have for the
-Hebeth commander and the end of Hebeth.
+**Logic Difficulty** guides item placement for Slayer chapter clears and the Hebeth commander.
+It leaves chapter entry and the pickups you can reach before the fight available.
 
-- **Expert** assumes you can win with your starting equipment.
-- **Standard** expects one capacity upgrade of any kind.
-- **Relaxed** expects Shield Block and one upgrade each for health, armor and ammo.
+Your first weapon, melee weapon and shield give you a Combat Rating of 15.
+Each extra weapon class, capacity level or Shield Block adds 4. Other shield
+abilities and extra melee weapons add 2 each. Shield abilities count once
+you have their prerequisites. Two weapons of the same class count once.
+
+- **Standard** expects 15 for Village of Khalim and 19 for Hebeth.
+- **Relaxed** adds 8 to those targets.
+- Both modes add 4 for a chapter outside your starting selection.
+- **Expert** skips the rating check. Barrier Core uses its own vehicle in every mode.
+
+For example, if you start in Hebeth on Standard, Shield Block or a single
+capacity upgrade gets you to 19. The game lets you try the fight at any rating.
 
 ## Checks
 
@@ -40,9 +49,19 @@ The automap marks each Archipelago pickup with a `?` until you collect it.
 Regular health, armor and ammo pickups work as usual. The commander in Hebeth sends
 a check when defeated. Capacity upgrades come from the room.
 
-**Progressive Health**, **Progressive Armor** and **Progressive Ammo** each have
+**Progressive Health Upgrade**, **Progressive Armor Upgrade** and **Progressive Ammo Upgrade** each have
 two levels. Each health or armor level adds 10 points to its maximum. Each ammo level
 increases capacity for all six ammo types.
+
+You can throw the shield from the start. **Shield Throw Damage** adds damage to
+the throw. **Shield Saw** is a separate unlock that needs Shield Throw Damage.
+
+## Item feed
+
+**Received** means the room sent you an item. An upgrade activates when its
+base equipment arrives. Each item appears once. **Sent** names the recipient
+of a confirmed check. **Verify** means the game could not confirm a
+delivery. Check the inventory and any purchases before deciding whether to retry it.
 
 ## Currencies and the shop
 

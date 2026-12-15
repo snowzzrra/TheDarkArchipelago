@@ -608,10 +608,6 @@ Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
     const char* path = *reinterpret_cast<const char**>(decl + 8);
     if (!path) return result;
     try {
-        if (std::string_view(path) == "archipelago/item") {
-            b.engine.item_text(result);
-            return result;
-        }
         const auto& names = b.runtime.catalog.scout_strings;
         auto match = names.find(path);
         if (match == names.end()) return result;

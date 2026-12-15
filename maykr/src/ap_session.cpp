@@ -44,15 +44,11 @@ std::string display_name(std::string text) {
     return text;
 }
 
-std::string notice_item(const Item& item) {
-    if (item.family != "currency") return item.name;
-    const auto count = std::to_string(item.actions.front().amount);
-    return item.name.starts_with(count + " ") ? item.name.substr(count.size() + 1) + " x" + count : item.name;
-}
-
-std::string item_name(const APClient& ap, const NetworkItem& scout) {
-    return (scout.flags & APClient::FLAG_TRAP) ? "Mystery Item" :
-        display_name(ap.get_item_name(scout.item, ap.get_player_game(scout.player)));
+std::string item_name(const APClient& ap, const Catalog& catalog, const NetworkItem& scout) {
+    if (scout.flags & APClient::FLAG_TRAP) return "Mystery Item";
+    const auto& source = ap.get_player_game(scout.player);
+    if (source == game && catalog.items.contains(scout.item)) return catalog.items.at(scout.item).name;
+    return display_name(ap.get_item_name(scout.item, source));
 }
 }
 
@@ -153,11 +149,12 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 for (size_t i = first; i < history.size(); ++i) {
                     const auto& receipt = history[i];
                     if (receipt.location == -2) continue;
-                    auto text = (campaign->progress.uncertain >= 0 ? "Queued " : "Received ") +
-                        notice_item(catalog.items.at(receipt.item));
-                    if (receipt.player > 0 && receipt.player != campaign->room.player)
-                        text += " from " + display_name(ap.get_player_alias(receipt.player));
-                    campaign->notices.push_back(std::move(text));
+                    std::string detail = "Archipelago";
+                    if (receipt.player == campaign->room.player && catalog.location_names.contains(receipt.location))
+                        detail = catalog.location_names.at(receipt.location);
+                    else if (receipt.player > 0 && receipt.player != campaign->room.player)
+                        detail = "From " + display_name(ap.get_player_alias(receipt.player));
+                    campaign->notices.push_back({Notice::received, catalog.items.at(receipt.item).name, detail, i});
                 }
             }
         }
@@ -224,8 +221,10 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 auto& state = *campaign;
                 if (dirty && ap.is_data_package_valid()) {
                     auto labels = std::make_shared<Scouts>();
-                    for (const auto& [id, scout] : placements)
-                        labels->emplace(id, item_name(ap, scout) + " (" + display_name(ap.get_player_alias(scout.player)) + ")");
+                    for (const auto& [id, scout] : placements) {
+                        auto name = item_name(ap, catalog, scout);
+                        labels->emplace(id, name + " (" + display_name(ap.get_player_alias(scout.player)) + ")");
+                    }
                     scouts = labels;
                     log("Scouted " + std::to_string(labels->size()) + " locations.");
                     dirty = false;
@@ -236,11 +235,8 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                         if (match == placements.end()) return false;
                         const auto& scout = match->second;
                         if (scout.player != state.room.player) {
-                            auto name = item_name(ap, scout);
-                            if (ap.get_player_game(scout.player) == game && !(scout.flags & APClient::FLAG_TRAP) &&
-                                catalog.items.contains(scout.item))
-                                name = notice_item(catalog.items.at(scout.item));
-                            state.notices.push_back("Sent " + name + " to " + display_name(ap.get_player_alias(scout.player)));
+                            auto name = item_name(ap, catalog, scout);
+                            state.notices.push_back({Notice::sent, name, "To " + display_name(ap.get_player_alias(scout.player))});
                         }
                         return true;
                     });

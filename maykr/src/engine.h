@@ -16,7 +16,6 @@ public:
     Ptr purchase;
     Ptr find_graph, load_graph, tutorials_enabled, localized, settings_view;
     void show_tutorial_option(Ptr dataset, Ptr view, bool disabled);
-    void item_text(Ptr text);
     void append_scout(Ptr text, const std::string& reward) const;
     void toggle_noclip();
     static bool compile_graph(Ptr decls);
@@ -55,7 +54,7 @@ public:
     Frame frame();
     bool completed(const std::string& quest) const override;
     void notify(const std::string& message) override;
-    void announce(const std::string& message) override;
+    void announce(const Notice& message) override;
     Result apply(const Action& action) override;
     Result verify_credit(const Action& action) override;
     bool restore(const Action& action) override;
@@ -86,11 +85,14 @@ private:
     Clock::time_point credit_deadline{};
     Ptr purchase_step, quest_player;
     Ptr console_print, is_ai, pin_index, pin_value;
-    Ptr draw_string, notification_type, notification_menu, add_notification;
+    Ptr draw_string;
     std::mutex display;
-    void show(const std::string& message, bool transient);
-    std::string banner, last_notice, item_notice;
-    Clock::time_point fallback_at{};
+    struct Card {
+        Notice notice;
+        Clock::time_point start;
+    };
+    std::deque<Card> feed;
+    std::string banner, last_notice;
     Clock::time_point visible_until{};
 };
 

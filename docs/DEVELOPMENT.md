@@ -56,9 +56,10 @@ player. Both paths look up the same chapter and entity in `catalog.json`, so the
 campaign records the location once. `maykr.log` shows which path fired, when Maykr
 sent the check and when the server confirmed it.
 
-In the linked campaign, Maykr checks nearby pickups against the player's feet and
-view height. The game decides whether to accept the pickup. Noclip skips this
-contact check. Each Archipelago pickup uses the small gold sound.
+In the linked campaign, Maykr checks the nearest available pickup within a horizontal
+radius of 0.80 m against the player's feet and view height. The game decides
+whether to accept the pickup. Noclip skips this contact check. Each Archipelago
+pickup uses the small gold sound.
 
 Maykr reads the Shrine balance before and after a successful purchase. Only a
 debit matching the catalog price earns a check. A server check alone cannot pay
@@ -68,7 +69,11 @@ The campaign tracks each received item by index and saves each step of a deliver
 After loading a checkpoint, Maykr checks for missing permanent unlocks. It skips
 consumables and wallet credits during that check. If a delivery was interrupted,
 inspect the save before choosing `tda_recover <index> applied` or `tda_recover <index> retry`.
-The item feed shows new receipts as `Queued` while a credit awaits confirmation.
+An interrupted credit holds subsequent deposits to the same wallet. Other items
+can proceed. The campaign stores one recovery index as an integer and multiple
+indices as an array. Resolve multiple interruptions before using an older client.
+The HUD draws up to three notices. A new receipt outside the starting loadout
+triggers one notice. Applying its effects and replaying history skip that notice.
 
 ### Preview the 3D pickup
 
@@ -103,10 +108,15 @@ Applying mods again with Atlan rebuilds the archives from the loose mod.
 From a **x64 Native Tools** prompt:
 
 ```
+chcp 65001
 cmake -S maykr -B build/maykr -G Ninja -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake
 cmake --build build/maykr
 ```
+
+Use the same console encoding for configuration and compilation. If Ninja misses
+headers in localized MSVC output, configure in a fresh build directory and rebuild
+all targets before packaging the DLL.
 
 vcpkg installs asio, nlohmann-json, valijson, OpenSSL and zlib from `maykr/vcpkg.json`.
 The build copies the world's `catalog.json` next to `winmm.dll`. If your world clone

@@ -164,13 +164,16 @@ void delivery(const fs::path& path, const fs::path& profile) {
             login(r, socket);
             receive(socket, history);
             bind_save(*r.campaign);
+            const auto& first = r.campaign->notices.front();
+            require(first.kind == Notice::received && first.title == "500 Gold" && first.detail == "From Ana",
+                    "Expected the room receipt and sender before the inventory update.");
             save.wait_for_credit = true;
             save.play(*r.campaign);
             require(save.effects[wallet] == 500 && !save.lives, "Repeated or skipped a pending credit.");
             save.wait_for_credit = false;
             save.play(*r.campaign);
             require(save.lives == 1 && save.effects[wallet] == 500, "Missing item delivery.");
-            require(save.messages == std::vector<std::string>{"Received Gold x500 from Ana"}, "Expected one delivery notice.");
+            require(save.messages == std::vector<std::string>{"500 Gold"}, "Expected one item receipt.");
             require(r.campaign->accessible(1), "Access item did not open Khalim.");
             --save.lives;
             receive(socket, {{gold, 104, 2}}, 7);
@@ -183,9 +186,23 @@ void delivery(const fs::path& path, const fs::path& profile) {
             const auto queued = r.campaign->notices.size();
             receive(socket, history);
             receive(socket, {{gold, 104, 2}}, 7);
-            require(r.campaign->notices.size() == queued + 2, "Sync repeated or lost a delivery notice.");
             save.play(*r.campaign);
+            require(r.campaign->notices.size() == queued + 2, "Sync repeated or lost a delivery notice.");
             require(save.effects[wallet] == 1500 && !save.lives, "Replay lost a copy or restored a spent Sigil.");
+            history.push_back({51000111, 51101004, 1});
+            receive(socket, history);
+            save.play(*r.campaign);
+            const auto& upgrade = r.catalog.items.at(51000111);
+            const auto& notice = r.campaign->notices.back();
+            require(notice.kind == Notice::received && notice.title == upgrade.name &&
+                    notice.detail == r.catalog.location_names.at(51101004) && !r.campaign->owns(upgrade.name),
+                    "An upgrade needs one receipt even before its base item is available.");
+            const auto before = r.campaign->notices.size();
+            history.push_back({51000004, 107, 2});
+            receive(socket, history);
+            save.play(*r.campaign);
+            require(r.campaign->owns(upgrade.name) && r.campaign->notices.size() == before + 1,
+                    "Unlocking the base item must apply the upgrade without repeating its receipt.");
             history.insert(history.end(), {{51000056, 105, 2}, {51000056, 106, 2}});
             receive(socket, history);
             for (int i = 0; i < 8; ++i) r.campaign->tick(hebeth, save);
@@ -389,12 +406,13 @@ void recovery(const fs::path& path, const fs::path& profile) {
             save.play(resumed);
             for (const auto& action : melee)
                 require(save.effects[action.key] == 1, "Pending credit prevented checkpoint equipment recovery.");
-            require(resumed.progress.uncertain == 3 && save.effects[wallet] == (applied ? 500 : 0),
+            require(resumed.progress.uncertain == std::set<size_t>{3} && save.effects[wallet] == (applied ? 500 : 0),
                     "Replayed an uncertain delivery before confirmation.");
-            resumed.notices.push_back("Queued Gold");
+            history.push_back({sigil, 102, 2});
+            resumed.reconcile(0, history, {});
             save.play(resumed);
-            require(save.messages.back() == "Queued Gold" && save.effects[wallet] == (applied ? 500 : 0),
-                    "Pending credit blocked the feed or changed the wallet.");
+            require(save.lives == 1 && resumed.progress.delivered.contains(4) &&
+                    save.effects[wallet] == (applied ? 500 : 0), "An interrupted credit blocked a separate delivery.");
             resumed.signal(hebeth, applied ? "tda_recover 3 applied" : "tda_recover 3 retry");
             save.play(resumed);
             require(save.effects[wallet] == 500, "Recovery did not credit exactly one pack.");
@@ -402,9 +420,42 @@ void recovery(const fs::path& path, const fs::path& profile) {
         Campaign confirmed(catalog, room, account);
         confirmed.reconcile(0, history, {});
         save.play(confirmed);
+        require(save.lives == 1, "Repeated an independent delivery after credit recovery.");
         require(confirmed.progress.next == history.size() && save.effects[wallet] == 500,
                 "Recovery decision did not survive restart.");
     }
+    auto rewards = start;
+    rewards.insert(rewards.end(), {{gold, 101, 2}, {51000064, 102, 2}, {gold, 103, 2}, {sigil, 104, 2}});
+    const auto account = profile / "wallets";
+    Save save;
+    for (size_t index : {3, 4}) {
+        Campaign c(catalog, room, account);
+        if (index == 3) {
+            c.reconcile(0, start, {});
+            bind_save(c);
+            save.play(c);
+        }
+        c.reconcile(0, rewards, {});
+        save.interrupt = Save::after;
+        try {
+            c.tick(hebeth, save);
+            throw std::runtime_error("Expected an interrupted wallet credit.");
+        } catch (PowerLoss&) {}
+        save.interrupt = Save::normal;
+    }
+    Campaign c(catalog, room, account);
+    c.reconcile(0, rewards, {});
+    save.play(c);
+    const auto rubies = catalog.items.at(51000064).actions.front().key;
+    require(c.progress.uncertain == std::set<size_t>{3, 4} && save.effects[wallet] == 500 &&
+            save.effects[rubies] == 5 && save.lives == 1, "Lost recovery state for separate wallets.");
+    c.signal(hebeth, "tda_recover 4 applied");
+    save.play(c);
+    require(save.effects[wallet] == 500, "Unrelated recovery released a held wallet.");
+    c.signal(hebeth, "tda_recover 3 applied");
+    save.play(c);
+    require(save.effects[wallet] == 1000 && save.effects[rubies] == 5 && c.progress.next == rewards.size(),
+            "Each recovery must release exactly its own wallet.");
 }
 
 void victory(const fs::path& path, const fs::path& profile) {
