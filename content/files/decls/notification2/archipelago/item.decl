@@ -3,13 +3,15 @@
 	edit = {
 		model = {
 			object = {
-				header = "archipelago/item";
-				colorFamily = "keycard_secret";
+				header = "archipelago/feed_title";
+				body = "archipelago/feed_detail";
+				colorFamily = "hud_quest_base";
 				colorVariant = "UI_COLOR_VARIANT_BASE";
-				displayTime = 3000;
+				displayTime = 2450;
 			}
 		}
-		type = "ui/elements/notification_big";
+		type = "ui/archipelago/feed";
+		zone = "NOTIFICATION_TOP_LEFT";
 		screen = "NOTIFICATION_SCREEN_HUD";
 	}
 }

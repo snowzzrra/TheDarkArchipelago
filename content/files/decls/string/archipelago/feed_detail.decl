@@ -1,0 +1,10 @@
+{
+	edit = {
+		localizations = {
+			"english" = {
+				num = 1;
+				item[0] = <%Item%>;
+			}
+		}
+	}
+}

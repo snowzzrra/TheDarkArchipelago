@@ -1,0 +1,14 @@
+{
+	inherit = "ui/elements/notification_template_small";
+	edit = {
+		widgetTemplate = "ui/templates/hud_quests_steps_header_common";
+		childWidgets = {
+			item[0] = {
+				path = "Title/Text";
+			}
+			item[1] = {
+				path = "Step/Title/Text";
+			}
+		}
+	}
+}
