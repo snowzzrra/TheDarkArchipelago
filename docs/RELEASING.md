@@ -20,8 +20,8 @@ as the APWorld.
 
 ## 4. Build the release ZIP
 
-From this repository, point `--maykr-build` at the folder with `winmm.dll` and `catalog.json`.
-Use a Windows Python environment with PyInstaller. The logo OBJ and its matching
+From this repository, point `--maykr-build` at the CMake Release folder containing
+`winmm.dll`, `StageLogo.exe` and `catalog.json`. The logo OBJ and its matching
 `archipelago_logo_atlas.png` belong in the same directory. The default source is
 `../DoomEternal-AP-Mod/assets/source/archipelago_logo/ArchipelagoLogo_prepared.obj`.
 Use `--logo-obj` to select another copy.
@@ -34,14 +34,16 @@ python tools/build_release.py --version 0.1.0 ^
   --apworld ../ModernDoomAPWorld/build/apworlds/doom_the_dark_ages.apworld
 ```
 
-The script checks that both copies of `catalog.json` match byte for byte, builds the
-mod and writes the package to `build/release/`.
+The script checks that both copies of `catalog.json` match byte for byte. It runs
+`build_logo.py` to generate the v81 model and the two pickup textures, builds the
+mod with those textures and writes the package to `build/release/`.
 
 ```
 DOOM-The-Dark-Ages-Archipelago-<version>.zip
   mods/TheDarkArchipelago/
   Apply Mods.cmd
   StageLogo.exe
+  ArchipelagoLogo.lwo
   ModLoaderSettings.txt
   winmm.dll
   catalog.json
@@ -51,6 +53,9 @@ DOOM-The-Dark-Ages-Archipelago-<version>.zip
 ## 5. Check the package before publishing
 
 1. Install it on a clean game copy as a player would, following [INSTALL](INSTALL.md).
+   Check that `Apply Mods.cmd` runs Atlan with `--nolaunch` and that `StageLogo.exe`
+   verifies both maps. Run `StageLogo.exe` again and check that `base/meta.resources`
+   and both `base/modarchives/common_mod.*` files stay byte for byte identical.
 2. Generate a room with the APWorld from the package and connect through the client.
 3. Make a check, receive an item, close the game, open it again and confirm nothing
    was lost or given twice.

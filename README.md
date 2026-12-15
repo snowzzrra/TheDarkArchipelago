@@ -24,7 +24,8 @@ DOOM: The Dark Ages Archipelago release.
 
 1. Install `doom_the_dark_ages.apworld` in Archipelago and generate your room.
 2. Install the Atlan Mod Loader. Copy `mods`, `winmm.dll`, `catalog.json`,
-   `ModLoaderSettings.txt`, `StageLogo.exe` and `Apply Mods.cmd` into the game folder.
+   `ModLoaderSettings.txt`, `StageLogo.exe`, `ArchipelagoLogo.lwo` and `Apply Mods.cmd`
+   into the game folder.
    Run `Apply Mods.cmd` and wait for the 3D pickup check to finish.
 3. Open **DOOM The Dark Ages Client** from the Archipelago Launcher. Connect to your
    slot and type `/launch` in chat to start the game through Steam.

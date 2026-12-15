@@ -8,13 +8,15 @@ mod's release ZIP. Close the game before installing.
 
 1. Double-click `doom_the_dark_ages.apworld` to add the game to Archipelago.
 2. Extract the Atlan Mod Loader into the game folder (the one with `DOOMTheDarkAges.exe`).
-3. Copy `mods`, `winmm.dll`, `catalog.json`, `StageLogo.exe`, `Apply Mods.cmd` and `ModLoaderSettings.txt`
-   into the game folder. When updating, replace the entire `mods/TheDarkArchipelago`
+3. Copy `mods`, `winmm.dll`, `catalog.json`, `StageLogo.exe`, `ArchipelagoLogo.lwo`,
+   `Apply Mods.cmd` and `ModLoaderSettings.txt` into the game folder.
+   When updating, replace the entire `mods/TheDarkArchipelago`
    folder. If you have your own Atlan Mod Manager settings, keep them and set
    `:NOLAUNCH=1` in `ModLoaderSettings.txt`.
 4. Close DOOM and run `Apply Mods.cmd` from the game folder. It runs Atlan with
-   `--nolaunch` and installs the 3D Archipelago pickup in the new archives.
-   Use this script every time you apply mods. Python is unnecessary.
+   `--nolaunch`, then runs `StageLogo.exe` to install and verify the 3D pickup
+   in the new archives. Keep `ArchipelagoLogo.lwo` beside the executable.
+   Run this script every time you apply mods. You don't need Python.
 
 On Linux, also set the game's Steam launch options to `WINEDLLOVERRIDES="winmm=n,b" %command%`.
 
@@ -36,13 +38,15 @@ deleted game save.
 
 ## Uninstall
 
-Remove `mods/TheDarkArchipelago`, `winmm.dll`, `catalog.json`, `StageLogo.exe` and `Apply Mods.cmd`.
+Remove `mods/TheDarkArchipelago`, `winmm.dll`, `catalog.json`, `StageLogo.exe`,
+`ArchipelagoLogo.lwo` and `Apply Mods.cmd`.
 Remove `ModLoaderSettings.txt` if you copied it from the release.
 Restore your Atlan settings and verify the game files in Steam.
 
 ## Problems
 
-If the pickup check fails, keep DOOM closed. Check `modloader_log.txt` for missing
+If the pickup check fails, keep DOOM closed. A missing or stale archive means
+Atlan didn't rebuild all three files. Check `modloader_log.txt` for missing
 or disabled assets, then run `Apply Mods.cmd` again. Steam file verification
 restores the original archive references and mask.
 

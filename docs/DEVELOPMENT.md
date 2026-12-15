@@ -81,18 +81,30 @@ loadout triggers one notice. Replaying history leaves the feed unchanged.
 
 ### Inspect the 3D pickup offline
 
-The release script embeds the model in `StageLogo.exe`. To inspect the banks
-from Atlan before that step, run the following from the project root. Keep
-`ArchipelagoLogo_prepared.obj` next to its matching `archipelago_logo_atlas.png`.
-Choose a new output directory outside the game.
+Keep `ArchipelagoLogo_prepared.obj` next to `archipelago_logo_atlas.png`.
+To build the 1.60 m pickup on its own, run this from the project root.
 
 ```powershell
-python tools/stage_logo.py <path-to-obj> --gamedir <game-folder> --output <staging-folder>
+python tools/build_logo.py "<path-to-obj>" --gamedir "<game-folder>"
 ```
 
-The tool builds a 1.60 m logo and verifies the model, texture streams and map
-references in a copy of the local archives. Keep these files together and private.
-Applying mods again with Atlan rebuilds the archives from the loose mod.
+The script writes the v81 model under `build/logo/model/` and both textures under
+`build/logo/image/`. The [release build](RELEASING.md) runs the same converter.
+It places the textures in the loose mod for Atlan and names the model
+`ArchipelagoLogo.lwo` beside `StageLogo.exe`.
+
+To inspect a fresh set of banks, unpack the release into a disposable game copy.
+From that folder, run the loader and choose a new output folder outside the copy.
+
+```powershell
+.\AtlanModLoader.exe --nolaunch --gamedir "$PWD"
+.\StageLogo.exe --output "<staging-folder>"
+```
+
+`--output` leaves the input files untouched. The helper checks the map references,
+the container mask, both textures and the decompressed geometry. Keep the staged
+archives private. With the pickup already installed, the helper verifies it and
+exits without writing files.
 
 ## Where things are
 
@@ -101,10 +113,13 @@ Applying mods again with Atlan rebuilds the archives from the loose mod.
 | `maykr/src/` | Maykr Core: hooks, AP session, campaign state, catalog, config |
 | `maykr/bootstrap/` | The `winmm.dll` proxy that loads Maykr |
 | `maykr/tools/client.cpp` | `maykr-client`, the AP session without the game |
+| `maykr/tools/stage_logo.cpp` | Installs and verifies the 3D pickup in Atlan's banks |
+| `maykr/tools/atlan_banks.cpp` | Resource and stream tables and the container mask |
 | `maykr/third_party/` | apclientpp, wswrap, websocketpp and MinHook |
 | `content/files/` | Our own mod files, shipped as they are |
 | `content/recipes/` | Changes to game files, applied on top of your extraction |
 | `tools/build_content.py` | Builds and packages the mod |
+| `tools/build_logo.py` | Converts the prepared OBJ and atlas into pickup files |
 
 ## Building
 
@@ -124,8 +139,10 @@ headers in localized MSVC output, configure in a fresh build directory and rebui
 all targets before packaging the DLL.
 
 vcpkg installs asio, nlohmann-json, valijson, OpenSSL and zlib from `maykr/vcpkg.json`.
-The build copies the world's `catalog.json` next to `winmm.dll`. If your world clone
-isn't beside this one, pass `-DMAYKR_CATALOG=<path to catalog.json>`.
+The build puts `StageLogo.exe` and the world's `catalog.json` next to `winmm.dll`.
+If your world clone isn't beside this one, pass `-DMAYKR_CATALOG=<path to catalog.json>`.
+Rebuild `StageLogo` after editing the pickup's model or material declarations.
+It embeds both declarations to check the banks against the mod sources.
 
 ### The mod
 
