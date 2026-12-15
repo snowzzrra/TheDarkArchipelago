@@ -67,17 +67,22 @@ for a local upgrade. Maykr scouts placements without creating hints.
 
 The campaign tracks each received item by index and saves each step of a delivery.
 After loading a checkpoint, Maykr checks for missing permanent unlocks. It skips
-consumables and wallet credits during that check. If a delivery was interrupted,
-inspect the save before choosing `tda_recover <index> applied` or `tda_recover <index> retry`.
-An interrupted credit holds subsequent deposits to the same wallet. Other items
-can proceed. The campaign stores one recovery index as an integer and multiple
-indices as an array. Resolve multiple interruptions before using an older client.
-The HUD draws up to three notices. A new receipt outside the starting loadout
-triggers one notice. Applying its effects and replaying history skip that notice.
+consumables, temporary effects, traps and wallet credits during that check.
+Maykr saves the expected balance before a deposit, subtracts confirmed purchases
+and waits for the native stat queue to clear. Only the missing part of that receipt
+can be credited again. A pending deposit holds other deposits to that wallet.
 
-### Preview the 3D pickup
+Use `noclip`, `killai` and `notarget` only in a disposable test campaign.
+`tda_recover <index> applied` and `tda_recover <index> retry` override recovery
+for testing. A retry can repeat an effect if the game already applied it.
 
-After applying the mod with Atlan, run the following from the project root. Keep
+The HUD uses the quest tracker text template. A new receipt outside the starting
+loadout triggers one notice. Replaying history leaves the feed unchanged.
+
+### Inspect the 3D pickup offline
+
+The release script embeds the model in `StageLogo.exe`. To inspect the banks
+from Atlan before that step, run the following from the project root. Keep
 `ArchipelagoLogo_prepared.obj` next to its matching `archipelago_logo_atlas.png`.
 Choose a new output directory outside the game.
 

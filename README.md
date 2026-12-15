@@ -24,7 +24,8 @@ DOOM: The Dark Ages Archipelago release.
 
 1. Install `doom_the_dark_ages.apworld` in Archipelago and generate your room.
 2. Install the Atlan Mod Loader. Copy `mods`, `winmm.dll`, `catalog.json`,
-   `ModLoaderSettings.txt` and `Apply Mods.cmd` into the game folder. Run `Apply Mods.cmd`.
+   `ModLoaderSettings.txt`, `StageLogo.exe` and `Apply Mods.cmd` into the game folder.
+   Run `Apply Mods.cmd` and wait for the 3D pickup check to finish.
 3. Open **DOOM The Dark Ages Client** from the Archipelago Launcher. Connect to your
    slot and type `/launch` in chat to start the game through Steam.
 
@@ -49,6 +50,10 @@ currencies and DeathLink.
 | Chapter Count | All | Choose how many chapters you play. The last one is your goal. | 2–all |
 | Starting Chapters | 1 | Choose how many chapters are open at the start with Chapter Access. | 1–3 |
 | Goal Chapter as Item | Off | Unlock your goal chapter by finding its Access item. | Off; On |
+| Trap Percentage | 10 | Replace a share of extra rewards with traps. | 0–100 |
+| Enabled Traps | All | Choose enemy spawns and ammo drains. | List of traps |
+| Trap Weights | Equal | Adjust how often each enabled trap appears. | 0–10000 per trap |
+| Filler Weights | Mixed | Adjust how often each consumable appears. | 0–10000 per item |
 | DeathLink | Off | Share deaths with other DeathLink players on regular difficulties. | Off, On |
 | DeathLink Mode | Soft | Soft lets a life sigil save you from a DeathLink. Hardcore does not. | Soft; Hardcore |
 | Start Inventory | none | Start with items deducted from the pool. | per-item values |
@@ -72,7 +77,7 @@ Each room keeps its own progress, so a new room never touches your other campaig
 
 - Village of Khalim, Hebeth and Barrier Core with every base system: shop purchases
   as checks, currencies as items, split shield abilities, random starting loadout,
-  the three chapter orders, mastery challenges and DeathLink.
+   the three chapter orders, mastery challenges, consumables, traps and DeathLink.
 - Patches add the remaining chapters, up to Reckoning.
 
 ### 0.2.x — Revelations
@@ -83,8 +88,8 @@ Each room keeps its own progress, so a new room never touches your other campaig
 
 ### 0.4.x — Final content
 
-- Universal Tracker support, additional victory requirements, progressive weapons,
-  traps and DeathLink on every difficulty.
+- Universal Tracker support, additional victory requirements, progressive weapons
+  and DeathLink on every difficulty.
 - After this release, only stability fixes until 1.0.
 
 ## 6. Credits

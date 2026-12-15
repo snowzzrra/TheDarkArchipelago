@@ -60,8 +60,31 @@ the throw. **Shield Saw** is a separate unlock that needs Shield Throw Damage.
 
 **Received** means the room sent you an item. An upgrade activates when its
 base equipment arrives. Each item appears once. **Sent** names the recipient
-of a confirmed check. **Verify** means the game could not confirm a
-delivery. Check the inventory and any purchases before deciding whether to retry it.
+of a confirmed check. Maykr checks interrupted deposits automatically when you
+resume the same campaign.
+
+## Extra rewards
+
+After reserving equipment and Shrine funds, the generator fills the remaining
+slots with health, armor, ammo, 10 Gold, Berserk or Speed Boost. Each ammo type
+has its own refill. Ammo Refill supplies the weapons you carry.
+
+**Trap Percentage** replaces 10% of those slots by default, rounded down.
+**Imp Trap** and **Soldier Trap** spawn one enemy near a spot you just crossed.
+**Ammo Drain Trap** takes some regular ammo. **BFC Drain Trap** takes one BFC
+charge. Traps wait until you control the Slayer.
+
+Use `enabled_traps: []` to disable traps. Each enabled trap starts with weight 1.
+A weight of zero excludes that reward. The following example doubles the Imp
+weight and excludes BFC Ammo from the extra rewards.
+
+```yaml
+'DOOM: The Dark Ages':
+  trap_percentage: 10
+  enabled_traps: [Imp Trap, Soldier Trap, Ammo Drain Trap]
+  trap_weights: {Imp Trap: 2}
+  filler_weights: {BFC Ammo: 0}
+```
 
 ## Currencies and the shop
 

@@ -21,10 +21,15 @@ as the APWorld.
 ## 4. Build the release ZIP
 
 From this repository, point `--maykr-build` at the folder with `winmm.dll` and `catalog.json`.
+Use a Windows Python environment with PyInstaller. The logo OBJ and its matching
+`archipelago_logo_atlas.png` belong in the same directory. The default source is
+`../DoomEternal-AP-Mod/assets/source/archipelago_logo/ArchipelagoLogo_prepared.obj`.
+Use `--logo-obj` to select another copy.
 
 ```
 python tools/build_release.py --version 0.1.0 ^
   --extract "<your extraction>" --packager "<path to AtlanModPackager.exe>" ^
+  --gamedir "<game directory>" ^
   --maykr-build build/maykr/Release ^
   --apworld ../ModernDoomAPWorld/build/apworlds/doom_the_dark_ages.apworld
 ```
@@ -36,6 +41,7 @@ mod and writes the package to `build/release/`.
 DOOM-The-Dark-Ages-Archipelago-<version>.zip
   mods/TheDarkArchipelago/
   Apply Mods.cmd
+  StageLogo.exe
   ModLoaderSettings.txt
   winmm.dll
   catalog.json
