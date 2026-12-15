@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <charconv>
+#include <cmath>
 #include <cstring>
 #include <format>
 #include <optional>
@@ -136,6 +137,11 @@ bool supported_build() {
 
 Game::Game(const Catalog& catalog) : catalog(catalog) {
     Text text;
+    physics_origin = text.find("physicsOrigin", "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 48 8B 71 28 48 8B D9 48 8B CE 48 8B FA 48 8B 06 FF 50 28 80 78 39 00");
+    usable = text.find("prop_usable", "48 89 5C 24 10 57 48 83 EC 20 48 8B DA 48 8B F9 48 85 D2 0F 84 ?? ?? ?? ?? 80 B9 F9 08 00 00 00 7D 23");
+    can_touch = text.find("prop_allowed", "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 20 48 8B 81 A8 00 00 00 48 8B F1 48 8B CA 48 8B DA 4C 8B 38");
+    entity_origin = text.find("entityOrigin", "48 89 5C 24 10 57 48 83 EC 20 48 8B 41 40 48 8B F9 48 8B DA 48 8B 48 10 48 85 C9 74 3C 48 83 79 28 00 74 35 48 8B 01");
+    marker_state = text.find("markerState", "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8B D9 3B 91 64 03 00 00 74");
     auto commands_match = text.find("register", "48 8B 0D ?? ?? ?? ?? 4C 8D 0D ?? ?? ?? ?? 33 FF 4C 8D 05 ?? ?? ?? ?? 89 7C 24 28 48 8D 15 ?? ?? ?? ?? 48 89 7C 24 20 48 8B 01 FF 50 18");
     dispatch = text.find("execute", "40 53 56 57 B8 40 20 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 20 00 00 48 8B 01 48 8B F9 48 8D 4C 24 20 49 8B F0 48 8B 58 78");
     execute_args = text.find("executeArgs", "40 55 53 41 55 48 8D 6C 24 B9 48 81 EC F0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 1F 8B 02 4C 8B EA 4C 89 45 B7 48 8B D9 85 C0");
@@ -148,6 +154,7 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     auto launch_type_match = text.find("launchType", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05", "idDeclMapLaunchOptions");
     auto new_game_match = text.find("newGame", "48 8B 97 48 01 00 00 45 33 C9 44 8B C6 48 8B C8 48 8B 92 80 00 00 00 E8 ?? ?? ?? ?? 48 8B 44 24 20");
     auto continue_game = text.find("continue", "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 84 C0 75 06 48 83 C4 20 5B C3 E8 ?? ?? ?? ?? 8B 93 48 01 00 00 48 8B C8 E8");
+    continue_slot = text.find("continueSlot", "40 56 48 83 EC 20 48 8B F1 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 84 C0 75 06 48 83 C4 20 5E C3 48 89 5C 24 30 E8 ?? ?? ?? ?? 4C 8B 86 48 01 00 00 48 8D 54 24 40 48 8B C8 E8");
     chapter_button = text.find("chapterButton", "4C 8B DC 55 56 49 8D AB 88 FB FF FF 48 81 EC 68 05 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 20 04 00 00");
     end_button = text.find("endButton", "40 53 55 56 57 41 55 41 57 48 81 EC 28 03 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 10 03 00 00 8B BC 24 80 03 00 00");
     map_change = text.find("mapChange", "40 55 56 57 48 8D AC 24 70 EA FF FF B8 90 16 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05");
@@ -155,7 +162,7 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     auto tutorials_match = text.find("tutorials", "48 8B 05 ?? ?? ?? ?? 48 8B F9 83 78 08 00 75 16 48 8B 41 08 48 85 C0 74 0D 80 B8 40 01 00 00 00");
     inventory = text.find("inventory", "40 53 57 41 55 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 80 00 00 00 48 8B 01 0F B6 FA 88 54 24 51");
     auto inventory_type_match = text.find("inventoryType", "E8 ?? ?? ?? ?? 48 85 DB 0F 84 ?? ?? ?? ?? 41 B8 01 00 00 00 48 8B D3 48 8B C8 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B");
-    auto save_menu = text.find("saveMenu", "48 8B 1D ?? ?? ?? ?? 8B 54 24 38 48 8B CB E8 ?? ?? ?? ?? 8B 54 24 38 48 8B CB 48 8B F8 E8 ?? ?? ?? ?? 48 85 FF");
+    auto save_menu = text.find("saveMenu", "48 8B 1D ?? ?? ?? ?? 8B 54 24 38 48 8B CB E8 ?? ?? ?? ?? 8B 54 24 38 48 8B CB 48 8B F8 E8 ?? ?? ?? ?? 48 85 FF 74 ?? 48 85 C0 74 ?? 48 63 0F 85 C9 78 ?? 3B 48 08 7D ?? 48 8D 1C 49 48 C1 E3 06 48 03 18 48 8B CB E8 ?? ?? ?? ??");
     tutorials_enabled = text.find("tutorialOption", "40 57 48 83 EC 50 48 8B F9 48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 84 ?? ?? ?? ?? 48 8B 01 FF 50 48 83 F8 02");
     settings_view = text.find("settingsView", "48 83 EC 28 4C 8B 41 28 4D 85 C0 74 05 4D 8B 40 08 90 4D 8B 80 90 01 00 00 4D 85 C0 74 26 41 8B 40 04 90 85 C0 74 1D");
     auto settings = text.find("settingsGame", "C6 43 15 01 48 8D 05 ?? ?? ?? ?? 48 89 03 33 FF C7 43 28 01 01 01 00 4C 8B C3 C7 43 2C 01 01 00 01");
@@ -209,14 +216,22 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     launch_type = relative(launch_type_match + 33);
     new_game_return = new_game_match + 28;
     new_game = relative(new_game_return);
-    can_continue = relative(continue_game + 22);
+    continue_check = continue_game + 22;
+    slot_check = continue_slot + 22;
+    can_continue = relative(continue_check);
     resume = relative(continue_game + 51);
+    get_campaign_menu = relative(continue_game + 14);
+    if (relative(slot_check) != can_continue || relative(continue_slot + 0x9e) != resume ||
+        relative(continue_slot + 14) != get_campaign_menu)
+        throw std::runtime_error("Unrecognized Continue command.");
     replay_return = replay_match + 5;
     replay_fallback = replay_return + 36;
     lookup = relative(replay_return);
     tutorials = relative(tutorials_match + 7);
     inventory_type = relative(inventory_type_match + 5);
     save_system = relative(save_menu + 7);
+    save_list = relative(save_menu + 34);
+    save_map = relative(save_menu + 75);
     if (relative(save_menu + 19) != active_slot) throw std::runtime_error("Unrecognized save selector.");
     intern = relative(localized + 0x45);
     settings_type = relative(settings + 11);
@@ -317,6 +332,8 @@ int Game::wallet(Ptr actor, const Price& price) const {
     return stat.hash && stat.name ? call<int>(balance, actor, &stat) : -1;
 }
 
+#include "pickups.inl"
+
 std::string Game::pickup_command(Ptr prop, int chapter) const {
     auto it = catalog.chapters.find(chapter);
     if (!prop || it == catalog.chapters.end() || it->second.pickups.empty()) return {};
@@ -347,25 +364,50 @@ std::string Game::fixed_command(Ptr context) const {
     return value ? string_at(value) : std::string{};
 }
 
-std::string Game::selected_save() const {
-    if (!field(user_system) || !field(save_system)) return {};
-    int user = -1;
+Ptr Game::selected_slot(uint32_t& user) const {
+    if (!field(user_system) || !field(save_system)) return nullptr;
+    // the save service matches all 32 bits of the local user handle
     call<Ptr>(local_user, field(user_system), &user);
-    if (user < 0) return {};
-    const auto slot = call<Ptr>(active_slot, field(save_system), user);
-    if (!slot) return {};
-    const auto name = field<const char*>(slot, 8);
+    return call<Ptr>(active_slot, field(save_system), user);
+}
+
+static std::string save_name(const char* name) {
     if (!name || strnlen_s(name, 10) != 9) return {};
     std::string save(name, 9);
     if (!save.starts_with("AUTOSAVE") || save.back() < '0' || save.back() > '9') return {};
     return save;
 }
 
-int Game::saved_chapter() const {
-    if (!field(menu_system)) return 0;
-    auto data = call<Ptr>(details, field(menu_system) + 0x1340);
-    auto name = data ? field<const char*>(data, 0x28) : nullptr;
-    return name ? catalog.chapter(name) : 0;
+std::string Game::selected_save(Ptr data) const {
+    if (data) return save_name(field<const char*>(data, 0x38));
+    uint32_t user = 0;
+    const auto slot = selected_slot(user);
+    return slot ? save_name(field<const char*>(slot, 8)) : std::string{};
+}
+
+Ptr Game::campaign_menu() const {
+    return call<Ptr>(get_campaign_menu);
+}
+
+Frame Game::menu_save() const {
+    uint32_t user = 0;
+    const auto slot = selected_slot(user);
+    if (!slot) return {};
+    auto save = save_name(field<const char*>(slot, 8));
+    if (save.empty()) return {};
+    const auto data = field(menu_system) ? call<Ptr>(details, field(menu_system) + 0x1340) : nullptr;
+    if (data && selected_save(data) != save) return {};
+    auto map_name = data ? field<const char*>(data, 0x28) : nullptr;
+    if (!map_name || !*map_name) {
+        // Continue can run before the chapter screen has populated its details
+        const int index = field<int>(slot);
+        const auto list = call<Ptr>(save_list, field(save_system), user);
+        if (!list || !field(list) || index < 0 || index >= field<int>(list, 8)) return {save};
+        const auto row = field(list) + size_t(index) * 0xc0;
+        if (save_name(field<const char*>(row, 0x70)) != save) return {};
+        map_name = call<const char*>(save_map, row);
+    }
+    return {save, map_name ? catalog.chapter(map_name) : 0};
 }
 
 bool Game::occupied(Ptr menu) const {
@@ -492,6 +534,7 @@ void Game::notify(const std::string& message) {
 }
 
 void Game::announce(const std::string& message) {
+    log_line("Item feed: " + message);
     show(message, true);
 }
 

@@ -22,9 +22,11 @@ public:
     static bool compile_graph(Ptr decls);
     Ptr overlay, overlay_return;
     Ptr new_game, new_game_return, resume, chapter_button, end_button, map_change, lookup;
+    Ptr continue_slot, can_continue, continue_check, slot_check;
     Ptr replay_return, replay_fallback, inventory;
-    std::string selected_save() const;
-    int saved_chapter() const;
+    std::string selected_save(Ptr details = nullptr) const;
+    Ptr campaign_menu() const;
+    Frame menu_save() const;
     Ptr launch_option(int number) const;
     bool occupied(Ptr menu) const;
     void set_tutorials_disabled(bool disabled);
@@ -37,6 +39,15 @@ public:
     void register_commands(Ptr system, Command handler);
     std::string fixed_command(Ptr context) const;
     std::string pickup_command(Ptr prop, int chapter) const;
+    struct Pickup {
+        Id id;
+        unsigned slot, spawn;
+        std::string name;
+        float x, y;
+        Clock::time_point retry{};
+    };
+    const Pickup* contact(const Frame& frame, const Campaign& campaign);
+    bool collect(const Pickup& item, bool (*take)(Ptr, Ptr, bool)) const;
     std::string purchase_command(Ptr quest, Ptr reward) const;
     std::string identify_purchase(Ptr request, Ptr& actor) const;
     int wallet(Ptr actor, const Price& price) const;
@@ -54,11 +65,18 @@ public:
 private:
     const Catalog& catalog;
     Ptr system = nullptr, world, player = nullptr;
+    Ptr physics_origin, entity_origin, can_touch, usable, marker_state;
+    Ptr pickup_map = nullptr, pickup_player = nullptr;
+    int pickup_chapter = 0;
+    Clock::time_point refresh_pickups{};
+    std::vector<Pickup> pickups;
     std::atomic<Ptr> remote_death = nullptr;
     std::atomic<uint64_t> deadline = 0;
     Ptr quest_list() const;
     Ptr commands, dispatch, user_system, local_user, active_slot, save_system, noclip, intern;
-    Ptr menu_system, details, can_continue, launch_type, inventory_type, tutorials;
+    Ptr save_list, save_map;
+    Ptr selected_slot(uint32_t& user) const;
+    Ptr menu_system, get_campaign_menu, details, launch_type, inventory_type, tutorials;
     Ptr tutorial_setting = nullptr, settings_type;
     std::atomic<Ptr> hidden_tutorials = nullptr;
     int saved_tutorials = 0;

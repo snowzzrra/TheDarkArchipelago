@@ -7,6 +7,7 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <thread>
 
 namespace maykr {
@@ -43,6 +44,7 @@ using Revive = bool (*)(Ptr, Ptr, bool);
 using Overlay = void (*)(Ptr);
 using NewGame = void (*)(Ptr, Ptr, int, bool);
 using Continue = void (*)(Ptr, int);
+using ContinueSlot = bool (*)(Ptr);
 using ChapterButton = void (*)(Ptr, Ptr, Ptr, const char*, const char*, bool, bool);
 using EndButton = void (*)(Ptr, Ptr, const char*, const char*, int, bool, bool, bool);
 using MapChange = bool (*)(Ptr);
@@ -66,6 +68,18 @@ struct Event {
     int spent;
 };
 
+struct ChapterAccess {
+    bool open = false, finished = false, next = false;
+};
+
+struct ResumeRequest {
+    Frame slot;
+    Ptr menu;
+    Clock::time_point created;
+};
+
+bool pickup(Ptr prop, Ptr actor, bool feedback);
+
 struct Bridge {
     Runtime runtime{executable().parent_path() / "catalog.json"};
     Game engine{runtime.catalog};
@@ -86,6 +100,8 @@ struct Bridge {
     Overlay overlay;
     NewGame new_game;
     Continue resume;
+    ContinueSlot continue_slot;
+    bool (*can_continue)(Ptr);
     ChapterButton chapter_button;
     EndButton end_button;
     MapChange map_change;
@@ -99,6 +115,41 @@ struct Bridge {
     uint64_t account = 0;
     int previous_state = 0;
     bool noclip_requested = false;
+    std::optional<ResumeRequest> pending_resume;
+
+    void cancel_resume() {
+        std::scoped_lock guard(mutex);
+        pending_resume.reset();
+    }
+
+    void resume_campaign(Ptr menu) {
+        engine.clear_notification();
+        engine.set_tutorials_disabled(true);
+        resume(menu, 1);
+        log_line("Continue dispatched.");
+    }
+
+    void submit_resume(Clock::time_point now) {
+        ResumeRequest request;
+        {
+            std::scoped_lock guard(mutex);
+            if (!pending_resume || now - pending_resume->created < 120ms) return;
+            request = std::move(*pending_resume);
+            pending_resume.reset();
+            if (frame.chapter || now - request.created > 1s || runtime.stopped) {
+                log_line("Continue canceled after menu transition or timeout.");
+                return;
+            }
+        }
+        const auto menu = engine.campaign_menu();
+        const auto slot = engine.menu_save();
+        if (!menu || menu != request.menu || slot.save != request.slot.save ||
+            slot.chapter != request.slot.chapter || !can_continue(menu)) {
+            log_line("Continue canceled after selection changed.");
+            return;
+        }
+        if (access("Resume", slot.save, slot.chapter).open) resume_campaign(menu);
+    }
 
     bool disable_tutorials() const {
         return !runtime.stopped && (runtime.connected || playing_ap);
@@ -110,14 +161,35 @@ struct Bridge {
         return c->selected(save) ? c : nullptr;
     }
 
-    bool open(const char* name, bool& finished) {
-        const auto save = engine.selected_save();
-        std::scoped_lock guard(runtime.mutex);
-        auto c = selected(save);
-        const int n = name ? runtime.catalog.chapter(name) : 0;
-        if (!c || !c->accessible(n)) return false;
-        finished = c->progress.finished.contains(n);
-        return true;
+    void blocked(std::string_view action, const std::string& save, int chapter, const std::string& reason,
+                 bool notify = true) {
+        log_line(std::format("{} blocked (save {}, chapter {}): {}", action, save.empty() ? "unknown" : save,
+                             chapter, reason));
+        if (notify) engine.notify(reason);
+    }
+
+    ChapterAccess access(std::string_view action, const std::string& save, int chapter, bool button = false) {
+        std::string reason;
+        ChapterAccess result;
+        {
+            std::scoped_lock guard(runtime.mutex);
+            auto c = runtime.campaign.get();
+            if (runtime.stopped) reason = "Check maykr.log and reconnect to Archipelago.";
+            else if (!c || !c->ready) reason = "Wait for Archipelago to finish syncing.";
+            else if (save.empty()) reason = "Could not read the campaign slot. Select the save again.";
+            else if (c->reserved_save().empty()) reason = "Start a new game in an empty campaign slot.";
+            else if (!c->selected(save)) reason = "This room uses " + c->reserved_save() + ". Select that save.";
+            else if (!chapter) reason = "This map is unavailable. Select a chapter from this room.";
+            else if (!c->accessible(chapter)) reason = "Chapter locked. Select an unlocked chapter for this room.";
+            else {
+                result.open = true;
+                result.finished = c->progress.finished.contains(chapter);
+                result.next = chapter == c->destination();
+            }
+        }
+        if (!result.open) blocked(action, save, chapter, reason, !button);
+        else log_line(std::format("{} allowed (save {}, chapter {}).", action, save, chapter));
+        return result;
     }
 
     void enqueue(std::string command, Ptr source, std::string_view via, int spent = 0) {
@@ -141,6 +213,8 @@ struct Bridge {
                 environment_only = nullptr;
             }
             map = engine.map;
+            if (current.chapter && (current.chapter != frame.chapter || current.save != frame.save))
+                log_line(std::format("Campaign map entered (save {}, chapter {}).", current.save, current.chapter));
             frame = current;
         }
         std::unique_lock guard(runtime.mutex, std::try_to_lock);
@@ -198,11 +272,17 @@ struct Bridge {
         previous_state = engine.player_state;
         const bool linking = c->progress.save.empty();
         c->tick(current, engine);
+        const auto candidate = playing_ap && !exit ? engine.contact(current, *c) : nullptr;
         if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
         environment_only = current.player && selected(current.save) && current.chapter &&
             runtime.catalog.chapters.at(current.chapter).slayer && !c->owns("Shield Charge")
             ? reinterpret_cast<Ptr>(current.player) : nullptr;
         guard.unlock();
+        if (candidate && !runtime.stopped) {
+            const auto id = candidate->id;
+            const bool accepted = engine.collect(*candidate, pickup);
+            log_line(std::format("AP contact {} accepted={}", id, accepted));
+        }
         if (exit) engine.exit_level();
     }
 };
@@ -212,6 +292,7 @@ Bridge* bridge;
 
 void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
     auto& b = *bridge;
+    b.cancel_resume();
     if (_ReturnAddress() != b.engine.new_game_return || !entry || *reinterpret_cast<int*>(entry + 0x158) != 1)
         return b.new_game(menu, entry, difficulty, extra);
     try {
@@ -233,7 +314,7 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
                 }
             }
         }
-        if (!selected) return b.engine.notify(reason);
+        if (!selected) return b.blocked("New Game", save, 0, reason);
         log_line("New Game reserved " + save + ".");
         b.engine.clear_notification();
         b.engine.set_tutorials_disabled(true);
@@ -241,37 +322,73 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
     } catch (...) { b.runtime.fail("Cannot start the selected campaign."); }
 }
 
-void resume(Ptr menu, int type) {
+thread_local const char* requested_save = nullptr;
+
+bool continue_slot(Ptr command) {
     auto& b = *bridge;
-    if (type != 1) return b.resume(menu, type);
+    b.cancel_resume();
+    if (*reinterpret_cast<int*>(command + 0x178) != 1) return b.continue_slot(command);
+    const auto previous = requested_save;
+    requested_save = *reinterpret_cast<const char**>(command + 0x148);
+    const auto result = b.continue_slot(command);
+    requested_save = previous;
+    return result;
+}
+
+bool can_continue(Ptr menu) {
+    auto& b = *bridge;
+    const auto caller = _ReturnAddress();
+    if (b.can_continue(menu)) return true;
+    if (caller != b.engine.slot_check && caller != b.engine.continue_check) return false;
     try {
         const auto save = b.engine.selected_save();
-        const int chapter = b.engine.saved_chapter();
-        {
+        // the slot command checks the previous selection before switching saves
+        if (caller == b.engine.slot_check && requested_save && save != requested_save) {
             std::scoped_lock guard(b.runtime.mutex);
-            auto c = b.runtime.campaign.get();
-            if (b.runtime.stopped || !c || !c->ready)
-                return b.engine.notify("Connect to Archipelago before continuing.");
-            if (!c->selected(save)) {
-                if (!c->reserved_save().empty())
-                    return b.engine.notify("Choose Continue on " + c->reserved_save() + " for this room.");
-                return b.engine.notify("Start a new game in an empty campaign slot.");
-            }
-            if (!c->accessible(chapter))
-                return b.engine.notify("Select an unlocked chapter on the linked Archipelago save.");
+            if (b.selected(requested_save)) return true;
         }
-        b.engine.set_tutorials_disabled(true);
-        b.resume(menu, type);
+        log_line(std::format("Native Continue unavailable (save {}).", save.empty() ? "unknown" : save));
+    } catch (...) { log_line("Continue blocked: cannot verify the requested slot."); }
+    return false;
+}
+
+void resume(Ptr menu, int type) {
+    auto& b = *bridge;
+    b.cancel_resume();
+    if (type != 1) return b.resume(menu, type);
+    const bool direct = _ReturnAddress() == b.engine.continue_check + 29;
+    try {
+        const auto slot = b.engine.menu_save();
+        if (requested_save && (slot.save != requested_save || !b.can_continue(menu)))
+            return b.blocked("Continue", slot.save, slot.chapter, "Could not load this slot. Select the save again.");
+        if (!b.access("Continue", slot.save, slot.chapter).open) return;
+        // let the menu finish selecting the slot before resuming its checkpoint
+        if (requested_save || direct) {
+            std::scoped_lock guard(b.mutex);
+            if (!b.frame.chapter) {
+                b.pending_resume = ResumeRequest{slot, menu, Clock::now()};
+                log_line(requested_save ? "Continue queued with explicit slot." : "Continue queued with current selection.");
+                return;
+            }
+        }
+        b.resume_campaign(menu);
     } catch (...) { b.runtime.fail("Cannot continue the selected campaign."); }
 }
 
 void chapter_button(Ptr screen, Ptr save, Ptr entry, const char* map, const char* checkpoint, bool open, bool current) {
     auto& b = *bridge;
-    if (entry && *reinterpret_cast<int*>(entry + 0x158) == 1) {
-        bool finished = false;
-        try { open = b.open(map, finished); }
-        catch (...) { open = false; }
-        current = open && current && !finished;
+    const bool campaign = entry ? *reinterpret_cast<int*>(entry + 0x158) == 1
+                                : save && *reinterpret_cast<int*>(save + 0x70) == 1;
+    if (campaign) {
+        try {
+            const auto access = b.access("Select", b.engine.selected_save(save),
+                                         map ? b.runtime.catalog.chapter(map) : 0, true);
+            open = access.open;
+            current = open && current && !access.finished;
+        } catch (...) {
+            log_line("Select blocked: cannot read the chapter or save.");
+            open = current = false;
+        }
     }
     b.chapter_button(screen, save, entry, map, checkpoint, open, current);
 }
@@ -282,45 +399,57 @@ Ptr lookup(Ptr data, const char* map, const char* checkpoint) {
     if ((caller != b.engine.replay_return && caller != b.engine.replay_fallback) ||
         !data || *reinterpret_cast<int*>(data + 0x70) != 1)
         return b.lookup(data, map, checkpoint);
+    b.cancel_resume();
     // the replay command only reads the permission byte at +38
-    struct Permission { unsigned char unused[0x38]{}; unsigned char allowed = 1; };
-    static Permission permission;
+    struct Permission { unsigned char unused[0x38]{}; unsigned char allowed; };
+    static Permission allowed{{}, 1}, denied{{}, 0};
     try {
-        bool finished = false;
-        if (!b.open(map, finished)) return nullptr;
+        const int chapter = map ? b.runtime.catalog.chapter(map) : 0;
+        const auto save = b.engine.selected_save(data);
+        if (save != b.engine.selected_save()) {
+            b.blocked("Replay", save, chapter, "The selected save changed. Open Chapter Select again.");
+            return reinterpret_cast<Ptr>(&denied);
+        }
+        if (!b.access("Replay", save, chapter).open) return reinterpret_cast<Ptr>(&denied);
+        b.engine.clear_notification();
         b.engine.set_tutorials_disabled(true);
-        return reinterpret_cast<Ptr>(&permission);
-    } catch (...) { return nullptr; }
+        return reinterpret_cast<Ptr>(&allowed);
+    } catch (...) {
+        b.blocked("Replay", {}, 0, "Could not verify the selected chapter.");
+        return reinterpret_cast<Ptr>(&denied);
+    }
 }
 
 void end_button(Ptr screen, Ptr entry, const char* map, const char* checkpoint, int type, bool active, bool next, bool locked) {
     auto& b = *bridge;
     if (type == 1) {
         try {
-            const auto save = b.engine.selected_save();
-            std::scoped_lock guard(b.runtime.mutex);
-            auto c = b.selected(save);
             const int n = map ? b.runtime.catalog.chapter(map) : 0;
-            locked = !c || !c->accessible(n);
-            next = !locked && n == c->destination();
-            active = next || (!locked && c->progress.finished.contains(n));
+            const auto access = b.access("End screen", b.engine.selected_save(), n, true);
+            locked = !access.open;
+            next = access.next;
+            active = next || access.finished;
             if (next) *reinterpret_cast<int*>(screen + 0x288) = n - 1;
-        } catch (...) { locked = true; active = next = false; }
+        } catch (...) {
+            log_line("End screen blocked: cannot read the chapter or save.");
+            locked = true;
+            active = next = false;
+        }
     }
     b.end_button(screen, entry, map, checkpoint, type, active, next, locked);
 }
 
 bool map_change(Ptr command) {
     auto& b = *bridge;
+    b.cancel_resume();
     const auto map = *reinterpret_cast<const char**>(command + 0x148);
     if (map && (std::string_view(map).starts_with("game/sp/") || std::string_view(map).starts_with("maps/game/sp/"))) {
-        bool finished = false;
         try {
-            if (!b.open(map, finished)) {
-                b.engine.notify("Chapter locked. Choose an unlocked chapter from the campaign menu.");
-                return false;
-            }
-        } catch (...) { return false; }
+            if (!b.access("Map change", b.engine.selected_save(), b.runtime.catalog.chapter(map)).open) return false;
+        } catch (...) {
+            b.blocked("Map change", {}, 0, "Could not verify the destination chapter.");
+            return false;
+        }
     }
     return b.map_change(command);
 }
@@ -520,7 +649,10 @@ void pump(Ptr system, Ptr map) {
     try {
         if (!b.runtime.stopped) {
             if (steam_account() != b.account) b.runtime.fail("Steam profile changed. Restart the game.");
-            else b.update();
+            else {
+                b.update();
+                b.submit_resume(Clock::now());
+            }
         } else b.engine.set_tutorials_disabled(false);
     } catch (const std::exception& e) { b.runtime.fail(e.what()); }
     b.pumping.clear();
@@ -551,6 +683,8 @@ void install(Bridge& b) {
     hook("canRevive", b.engine.can_revive, revive, b.can_revive);
     hook("overlay", b.engine.overlay, overlay, b.overlay);
     hook("newGame", b.engine.new_game, new_game, b.new_game);
+    hook("continueSlot", b.engine.continue_slot, continue_slot, b.continue_slot);
+    hook("canContinue", b.engine.can_continue, can_continue, b.can_continue);
     hook("continue", b.engine.resume, resume, b.resume);
     hook("chapterButton", b.engine.chapter_button, chapter_button, b.chapter_button);
     hook("replay", b.engine.lookup, lookup, b.lookup);
