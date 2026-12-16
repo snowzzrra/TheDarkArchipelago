@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -23,17 +24,23 @@ inline constexpr char game[] = "DOOM: The Dark Ages";
 
 struct Connection {
     std::string server, slot, password;
+    std::string seed;
+    int team = -1, player = 0;
 };
 fs::path executable();
 fs::path local_folder();
 Connection connection(const fs::path& file, bool consume);
+Connection parse_connection(const Json& request);
+std::optional<Connection> wait_for_client(const fs::path& root, const std::atomic_bool& stopped);
 void store(const fs::path& file, const Json& value);
 std::string component(std::string_view name);
 
 struct Action {
-    enum Kind { give, perk, activate, currency, block, sigil, ammo, unlock, supply, powerup, enemy, drain } kind;
+    enum Kind { give, perk, activate, currency, block, sigil, ammo, unlock, supply, powerup, enemy, drain,
+                debuff, surge, tempo, boost, adaptive_ammo } kind;
     std::string key;
     int amount = 1;
+    int reserve = 0;
 };
 struct Item {
     std::string name, family;
@@ -41,6 +48,8 @@ struct Item {
     std::vector<std::string> needs;
     int chapter = 0, tiers = 0;
     bool starter = false;
+    bool trap = false;
+    bool filler = false;
 };
 struct Price {
     std::string stat;
@@ -57,7 +66,7 @@ struct Chapter {
     std::string map;
     Id access;
     bool slayer, shrine;
-    std::string completion, checkpoint;
+    std::string completion, checkpoint, name;
     std::map<Id, Counts> physical;
     std::vector<Mission> missions;
     std::set<std::string> pickups;
@@ -67,6 +76,11 @@ struct Catalog {
     int chapter(std::string map) const;
     std::set<Id> locations(const Json& slot) const;
     std::map<Id, Item> items;
+    struct AmmoPool {
+        Action refill;
+        std::vector<std::pair<std::string, std::string>> weapons;
+    };
+    std::map<std::string, AmmoPool> ammo_pools;
     std::vector<Id> shield_capabilities;
     std::map<std::string, Id, std::less<>> secret_keys;
     std::map<Id, Price> prices;
@@ -110,12 +124,20 @@ struct Frame {
     bool playing = false;
     uintptr_t player = 0;
     int difficulty = 0;
+    bool combat = false, safe_combat = false;
 };
 enum class Result { applied, retry, pending, uncertain };
 struct Notice {
-    enum Kind { received, sent, victory } kind;
+    enum Kind { received, sent, victory, ready, synced } kind;
     std::string title, detail;
     size_t index = size_t(-1);
+    size_t copies = 1;
+    Clock::time_point queued = Clock::now();
+    std::vector<size_t> stored;
+    std::string heading() const {
+        constexpr const char* labels[] = {"RECEIVED", "SENT", "VICTORY", "READY", "SYNCED"};
+        return std::string(labels[kind]) + "   " + title;
+    }
 };
 struct Engine {
     virtual Result apply(const Action& action) = 0;
@@ -123,6 +145,7 @@ struct Engine {
     virtual bool restore(const Action&) { return true; }
     virtual void notify(const std::string& message) = 0;
     virtual void announce(const Notice& message) { notify(message.title); }
+    virtual void counters(const std::string& text) {}
     virtual bool death(bool hardcore) = 0;
     virtual bool completed(const std::string&) const { return false; }
     virtual ~Engine() = default;
@@ -139,17 +162,20 @@ public:
     Progress progress;
     size_t server_items = 0;
     bool ready = false;
-    bool link = false, outgoing = false;
+    bool link = false, subscribed = false, outgoing = false;
     Clock::time_point incoming{};
     std::set<Id> reported;
     std::set<Id> confirmed;
     std::deque<Notice> notices;
+    void received(size_t index, std::string detail);
     void reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked);
     void acknowledge(const std::set<Id>& checked);
     void signal(const Frame& frame, const std::string& command, int spent = 0);
     void finish(int chapter);
     void tick(const Frame& frame, Engine& engine);
     void died();
+    void set_death_interval(int interval);
+    int deaths_left() const { return link && subscribed ? death_interval - deaths : 0; }
     bool goal() const;
     bool accessible(int number) const;
     bool owns(const std::string& name) const;
@@ -166,10 +192,17 @@ private:
     std::string last_prompt;
     uintptr_t last_player = 0;
     int last_chapter = 0;
+    int death_interval = 1, deaths = 0;
+    size_t shown_checks = 0;
+    int shown_chapter = 0, shown_deaths = 0;
+    Clock::time_point next_counter{};
     bool restore = true;
+    bool in_combat = false;
+    size_t waiting_end = 0;
+    std::set<size_t> ready_powerups;
     std::map<size_t, int> credit_targets, observed_balances;
     std::map<size_t, Clock::time_point> retries;
-    Clock::time_point suppress_until{}, next_try{}, next_mission{}, next_notice{};
+    Clock::time_point suppress_until{}, next_try{}, next_mission{}, next_notice{}, next_shot{};
     void save() const;
     fs::path reservation_path(const std::string& native) const;
     bool owns_save(const std::string& native) const;
@@ -181,7 +214,9 @@ private:
     bool applied(size_t index) const;
     void complete(size_t index);
     void reconcile_credits(Engine& engine);
-    void deliver(int chapter, Engine& engine);
+    void announce(const Frame& frame, Engine& engine);
+    void counters(const Frame& frame, Engine& engine);
+    void deliver(const Frame& frame, bool playable, Engine& engine);
 };
 
 struct Runtime {

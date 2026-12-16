@@ -242,8 +242,9 @@ void delivery(const fs::path& path, const fs::path& profile) {
             history.push_back({51000004, 107, 2});
             receive(socket, history);
             save.play(*r.campaign);
-            require(r.campaign->owns(upgrade.name) && r.campaign->notices.size() == before + 1,
-                    "Unlocking the base item must apply the upgrade without repeating its receipt.");
+            require(r.campaign->owns(upgrade.name) && r.campaign->notices.size() == before &&
+                    r.campaign->notices.back().title == "Impaler",
+                    "The weapon notice must include the stored upgrade without repeating its receipt.");
             history.insert(history.end(), {{51000056, 105, 2}, {51000056, 106, 2}});
             receive(socket, history);
             for (int i = 0; i < 8; ++i) r.campaign->tick(hebeth, save);
@@ -269,14 +270,16 @@ void delivery(const fs::path& path, const fs::path& profile) {
     resumed.reconcile(0, history, {});
     save.play(resumed, {hebeth.save, 3, true});
     require(save.effects == checkpoint, "Extra rewards fired during Atlan control.");
-    save.play(resumed);
+    auto arena = hebeth;
+    arena.combat = arena.safe_combat = true;
+    save.play(resumed, arena);
     require(save.effects["health"] == 25 && save.effects["statuseffect/berserk_haste"] == 1 &&
             save.effects["ai/fodder/imp"] == 1 && save.effects["ammo/slayer/pool/shells"] < 0 &&
             save.effects[wallet] == 1510, "Missing supply, trap or power-up.");
     save.effects.clear();
     resumed.died();
     resumed.reconcile(0, history, {});
-    save.play(resumed);
+    save.play(resumed, arena);
     require(!save.effects.contains("health") && !save.effects.contains("statuseffect/berserk_haste") &&
             !save.effects.contains("ai/fodder/imp") && !save.effects.contains("ammo/slayer/pool/shells") &&
             !save.effects.contains(wallet), "Checkpoint restored a one-shot reward.");

@@ -17,6 +17,7 @@ Item decode(const Json& entry) {
     item.needs = entry.value("requires", std::vector<std::string>{});
     item.chapter = entry.value("chapter", 0);
     item.starter = entry.value("starter", false);
+    item.filler = entry.contains("weight") && !entry.value("useful", false);
     const auto key = entry.value("key", "");
     const auto field = entry.value("field", "");
     auto add = [&](Action::Kind kind, std::string name) {
@@ -53,21 +54,39 @@ Item decode(const Json& entry) {
     } else if (item.family == "drain") {
         for (const auto& [pool, amount] : entry.at("pools").items()) {
             if (!pool.starts_with("ammo/") || amount.get<int>() <= 0) throw std::runtime_error("Invalid ammo drain.");
-            item.actions.push_back({Action::drain, pool, -amount.get<int>()});
+            const int reserve = entry.contains("reserve") ? entry.at("reserve").at(pool).get<int>() : 0;
+            if (reserve < 0) throw std::runtime_error("Invalid ammo reserve.");
+            item.actions.push_back({Action::drain, pool, -amount.get<int>(), reserve});
         }
         if (item.actions.empty()) throw std::runtime_error("Missing ammo pools.");
     } else if (item.family == "powerup") {
         for (const auto& effect : entry.at("effects")) add(Action::powerup, effect);
         if (item.actions.empty()) throw std::runtime_error("Missing power-up effects.");
     } else if (item.family == "enemy") {
-        if (key != "ai/fodder/imp" && key != "ai/fodder/soldier_blaster")
+        if (key != "ai/fodder/imp" && key != "ai/fodder/soldier_blaster" && key != "ai/fodder/lostsoul" &&
+            key != "ai/fodder/soldier_shield_tier3" && key != "ai/heavy/revenant_blood" && key != "ai/heavy/hellknight")
             throw std::runtime_error("Unsupported enemy trap.");
         add(Action::enemy, key);
+        item.actions.back().amount = entry.value("count", 1);
+        if (item.actions.back().amount != (key == "ai/fodder/soldier_shield_tier3" ? 5 : 1))
+            throw std::runtime_error("Invalid enemy formation.");
+    } else if (item.family == "debuff") {
+        add(Action::debuff, key);
+    } else if (item.family == "surge") {
+        for (int shot = 0; shot < 3; ++shot) add(Action::surge, key);
+    } else if (item.family == "tempo") {
+        add(Action::tempo, key);
+    } else if (item.family == "boost") {
+        add(Action::boost, key);
+    } else if (item.family == "adaptive_ammo") {
+        add(Action::adaptive_ammo, item.name);
     } else if (item.family == "upgrade") {
         for (const auto& perk : entry.at("perks")) add(item.actions.empty() ? Action::activate : Action::perk, perk);
         if (item.actions.empty()) throw std::runtime_error("Empty upgrade.");
     } else if (item.family != "chapter_access" && item.family != "currency" && item.family != "bonus_gold")
         throw std::runtime_error("Unsupported item action for " + item.name);
+    item.trap = item.family == "enemy" || item.family == "drain" || item.family == "debuff" ||
+                item.family == "surge" || item.family == "tempo";
     return item;
 }
 }
@@ -102,10 +121,15 @@ Catalog::Catalog(const fs::path& file) {
 
     for (const auto& entry : campaign->at("items")) {
         auto& data = item(entry);
+        if (data.family == "supply" && entry.contains("weapon_class"))
+            ammo_pools[entry.at("weapon_class").get<std::string>()].refill = data.actions.front();
         if (data.family == "bonus_gold")
             data.actions.push_back({Action::currency, wallets.at(entry.at("key").get<std::string>()), entry.at("amount")});
     }
     for (const auto& entry : campaign->at("items")) {
+        if (entry.at("action") == "weapon")
+            ammo_pools.at(entry.at("weapon_class").get<std::string>()).weapons.emplace_back(
+                entry.at("key").get<std::string>(), entry.at("ammo").get<std::string>());
         if (entry.at("action") != "shield") continue;
         for (const auto& name : entry.at("base_capabilities").get<std::vector<std::string>>()) {
             auto it = std::ranges::find_if(items, [&](const auto& pair) { return pair.second.name == name; });
@@ -121,7 +145,7 @@ Catalog::Catalog(const fs::path& file) {
         item(access).chapter = n;
         chapters.emplace(n, Chapter{n, path_key(chapter.at("map")), access.at("id"),
                                     chapter.value("slayer", false), chapter.contains("shrines") && !chapter.at("shrines").empty(),
-                                    chapter.at("completion").at("quest"), chapter.at("checkpoint")});
+                                    chapter.at("completion").at("quest"), chapter.at("checkpoint"), chapter.at("name")});
         auto& source = chapters.at(n);
         for (const auto& loc : chapter.at("locations")) {
             if (loc.at("category") == "Mission Challenge") {
@@ -171,6 +195,7 @@ std::set<Id> Catalog::locations(const Json& slot) const {
     const auto starts = slot.at("starting_chapters").get<std::set<int>>();
     const auto order = slot.at("chapter_order").get<std::string>();
     const auto mode = slot.at("death_link_mode").get<std::string>();
+    const auto mastery = slot.value("mastery_requirements", "original");
     const auto loadout = slot.at("loadout").get<std::vector<Id>>();
     std::set<int> active(route.begin(), route.end());
     if (route.size() < 2 || chapters.empty() || route.back() != chapters.rbegin()->first ||
@@ -181,9 +206,11 @@ std::set<Id> Catalog::locations(const Json& slot) const {
         (order != "random_order" && !std::ranges::is_sorted(route)) ||
         (order != "chapter_access" && (starts != std::set{route.front()} || slot.at("goal_chapter_as_item") != false)) ||
         (mode != "soft" && mode != "hardcore") || !slot.at("death_link").is_boolean() ||
+        (mastery != "original" && mastery != "half" && mastery != "quarter") ||
         !slot.at("goal_chapter_as_item").is_boolean() || loadout.size() != 3 ||
         (slot.contains("split_shield_saw_capabilities") && !slot.at("split_shield_saw_capabilities").is_boolean()) ||
         (slot.contains("add_secret_keys_to_pool") && !slot.at("add_secret_keys_to_pool").is_boolean()) ||
+        (slot.contains("trap_safety") && !slot.at("trap_safety").is_boolean()) ||
         !items.at(loadout[0]).starter || items.at(loadout[0]).family != "weapon" || items.at(loadout[1]).family != "melee" ||
         items.at(loadout[2]).family != "shield")
         throw std::runtime_error("Unsupported slot data.");

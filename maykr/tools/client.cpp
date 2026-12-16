@@ -20,12 +20,15 @@ struct Simulation final : Engine {
     int settled_balance(const Action& action) override { return campaign->previous_balance(action.key); }
     Result apply(const Action& action) override {
         static constexpr const char* names[] = {"give", "perk", "activate", "currency", "block", "sigil", "ammo", "unlock",
-                                                "supply", "powerup", "enemy", "drain"};
+                                                "supply", "powerup", "enemy", "drain", "debuff", "surge", "tempo",
+                                                "boost", "adaptive_ammo"};
         print(std::string(names[action.kind]) + " " + action.key + " " + std::to_string(action.amount));
         if (action.kind == Action::sigil) ++lives;
         return Result::applied;
     }
     void notify(const std::string& text) override { print(text); }
+    void announce(const Notice& notice) override { print(notice.heading() + " / " + notice.detail); }
+    void counters(const std::string& text) override { print(text); }
     bool death(bool hardcore) override {
         if (!hardcore && lives > 0) {
             --lives;
@@ -40,15 +43,16 @@ struct Simulation final : Engine {
 
 int main(int argc, char** argv) try {
     if (argc < 2 || argc > 4) {
-        std::cerr << "Usage: maykr-client connection.json [simulation-directory] [ca.pem]\n";
+        std::cerr << "Usage: maykr-client (--local | connection.json) [simulation-directory] [ca.pem]\n";
         return 2;
     }
-    const auto config = connection(argv[1], false);
     const auto root = argc > 2 ? fs::path(argv[2]) : fs::path("maykr-simulation");
     Runtime runtime(executable().parent_path() / "catalog.json");
+    const auto config = std::string_view(argv[1]) == "--local" ? *wait_for_client(local_folder(), runtime.stopped)
+                                                               : connection(argv[1], false);
     runtime.log = print;
     Simulation engine;
-    Frame frame{"simulation", 0, true, 1};
+    Frame frame{"simulation", 0, true, 1, 0, true, true};
     print("Commands: map NUMBER, pause, resume, die, difficulty NUMBER, sigils NUMBER, status, tda_*, quit");
     std::jthread simulation([&](std::stop_token stop) {
         try {
@@ -110,7 +114,8 @@ int main(int argc, char** argv) try {
                        {"pending", p.pending}, {"local", p.local}, {"finished", p.finished},
                        {"finishing", p.finishing}, {"uncertain", p.uncertain.empty() ? -1 : int(*p.uncertain.begin())},
                        {"held", p.uncertain}, {"delivered", p.delivered},
-                       {"goal", c->goal()}, {"sigils", engine.lives}, {"death_link", c->link}}.dump());
+                       {"goal", c->goal()}, {"sigils", engine.lives}, {"death_link", c->link},
+                       {"deaths_left", c->deaths_left()}}.dump());
         } else if (command == "tda_buy") {
             auto check = runtime.catalog.checks.find({0, line});
             if (check == runtime.catalog.checks.end() || c->progress.local.contains(check->second)) continue;

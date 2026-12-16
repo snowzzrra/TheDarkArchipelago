@@ -27,7 +27,7 @@ find_path(VALIJSON_INCLUDE_DIR valijson/validator.hpp REQUIRED)
 set(MAYKR_SOURCES src/config.cpp src/campaign.cpp src/catalog.cpp src/ap_session.cpp)
 if(CMAKE_GENERATOR MATCHES "Ninja")
     # localized MSVC include output can leave Ninja without header dependencies
-    set_property(SOURCE ${MAYKR_SOURCES} src/engine.cpp src/hooks.cpp tests/campaign.cpp tools/client.cpp
+    set_property(SOURCE ${MAYKR_SOURCES} src/client_link.cpp src/engine.cpp src/hooks.cpp tests/campaign.cpp tools/client.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/maykr.h")
     set_property(SOURCE src/engine.cpp src/hooks.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine.h")
@@ -36,7 +36,7 @@ if(CMAKE_GENERATOR MATCHES "Ninja")
     set_property(SOURCE tools/stage_logo.cpp tools/atlan_banks.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/atlan_banks.h")
 endif()
-add_library(maykr STATIC ${MAYKR_SOURCES})
+add_library(maykr STATIC ${MAYKR_SOURCES} src/client_link.cpp)
 target_include_directories(maykr PUBLIC src PRIVATE third_party/apclientpp third_party/wswrap/include
     ${WEBSOCKETPP_INCLUDE_DIR} ${ASIO_INCLUDE_DIR} ${VALIJSON_INCLUDE_DIR})
 target_compile_definitions(maykr PRIVATE AP_NO_DEFAULT_DATA_PACKAGE_STORE ASIO_STANDALONE _WEBSOCKETPP_CPP11_STL_ VALIJSON_USE_EXCEPTIONS=1)

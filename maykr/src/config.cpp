@@ -48,6 +48,14 @@ fs::path local_folder() {
     return fs::path(path) / "TheDarkArchipelago";
 }
 
+Connection parse_connection(const Json& request) {
+    Connection cfg{request.at("server"), request.at("slot"), request.at("password")};
+    if (cfg.server.find("://") == std::string::npos) cfg.server.insert(0, "wss://");
+    if (!endpoint(cfg.server) || cfg.slot.empty() || cfg.slot.find_first_of("\r\n\0", 0, 3) != std::string::npos)
+        throw std::runtime_error("Invalid server or slot.");
+    return cfg;
+}
+
 Connection connection(const fs::path& file, bool consume) {
     Handle input{CreateFileW(file.c_str(), GENERIC_READ | (consume ? DELETE : 0), 0, nullptr,
         OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | (consume ? FILE_FLAG_DELETE_ON_CLOSE : 0), nullptr)};
@@ -58,10 +66,7 @@ Connection connection(const fs::path& file, bool consume) {
         throw std::runtime_error("Cannot read the connection file.");
     try {
         auto request = Json::parse(data, data + n);
-        Connection cfg{request.at("server"), request.at("slot"), request.at("password")};
-        if (cfg.server.find("://") == std::string::npos) cfg.server.insert(0, "wss://");
-        if (!endpoint(cfg.server) || cfg.slot.empty() || cfg.slot.find_first_of("\r\n\0", 0, 3) != std::string::npos)
-            throw std::runtime_error("Invalid server or slot.");
+        auto cfg = parse_connection(request);
         if (consume || request.contains("expires_at")) {
             const auto now = std::time(nullptr);
             const auto expires = request.at("expires_at").get<Id>();

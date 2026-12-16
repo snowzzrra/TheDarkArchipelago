@@ -50,6 +50,17 @@ std::string item_name(const APClient& ap, const Catalog& catalog, const NetworkI
     if (source == game && catalog.items.contains(scout.item)) return catalog.items.at(scout.item).name;
     return display_name(ap.get_item_name(scout.item, source));
 }
+
+std::optional<int> death_interval() {
+    const auto path = local_folder() / "deathlink.json";
+    std::error_code error;
+    if (!fs::exists(path, error) && !error) return 1;
+    std::ifstream input(path);
+    if (!input) return {};
+    auto value = Json::parse(input, nullptr, false);
+    if (value.is_number_integer() && value >= 1 && value <= 99) return value.get<int>();
+    return {};
+}
 }
 
 void Runtime::fail(const std::string& message) {
@@ -68,11 +79,13 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     const auto uuid = std::to_string(rand()) + "-" + std::to_string(rand());
     APClient ap(uuid, game, config.server, ca, &cache);
     bool synced = false, verified = false, goal_sent = false;
-    bool subscribe = false, dirty = false;
+    bool dirty = false, resuming = false;
+    std::set<Id> offline_checks;
+    size_t offline_items = 0, uploaded = 0;
     std::map<Id, NetworkItem> placements;
     std::set<Id> sent;
     std::map<std::string, double> deaths;
-    Clock::time_point retry{}, sync_deadline{};
+    Clock::time_point retry{}, sync_deadline{}, next_settings{};
     auto guarded = [this](auto fn) {
         return [this, fn](const auto& arg) {
             if (stopped) return;
@@ -86,12 +99,13 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     ap.set_socket_error_handler([&](const std::string&) { log("Connection failed. Retrying the same transport."); });
     auto disconnected = [&] {
         connected = false;
-        synced = goal_sent = subscribe = false;
+        synced = goal_sent = false;
         sent.clear();
         placements.clear();
         std::scoped_lock guard(mutex);
         if (campaign) {
             campaign->ready = verified;
+            campaign->subscribed = false;
             campaign->incoming = {};
             campaign->outgoing = false;
         }
@@ -100,7 +114,8 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     ap.set_socket_disconnected_handler(disconnected);
     ap.set_room_info_handler([&] {
         if (stopped) return;
-        if (ap.get_seed().empty() || (campaign && campaign->room.seed != ap.get_seed())) {
+        if (ap.get_seed().empty() || (!config.seed.empty() && config.seed != ap.get_seed()) ||
+            (campaign && campaign->room.seed != ap.get_seed())) {
             reject("Room seed changed. Relaunch the client.");
             return;
         }
@@ -112,6 +127,8 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     });
     ap.set_slot_connected_handler(guarded([&](const Json& options) {
         Room id{ap.get_seed(), config.slot, ap.get_team_number(), ap.get_player_number(), options};
+        if (!config.seed.empty() && (config.team != id.team || config.player != id.player))
+            return reject("The game and local client connected to different slots.");
         if (ap.get_game() != game || id.team < 0 || id.player <= 0 ||
             !std::ranges::any_of(ap.get_players(), [&](const auto& player) {
                 return player.team == id.team && player.slot == id.player && player.name == id.slot;
@@ -123,6 +140,9 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             if (campaign && campaign->room != id) return reject("Room identity changed. Relaunch the client.");
             if (catalog.locations(options) != locations) return reject("Room and catalog locations do not match.");
             if (!campaign) campaign = std::make_unique<Campaign>(catalog, id, account);
+            resuming = !campaign->progress.history.empty();
+            offline_checks = campaign->progress.pending;
+            for (auto id : ap.get_checked_locations()) offline_checks.erase(id);
             campaign->ready = false;
             campaign->incoming = {};
             campaign->outgoing = false;
@@ -154,13 +174,18 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 for (size_t i = first; i < history.size(); ++i) {
                     const auto& receipt = history[i];
                     if (receipt.location == -2) continue;
+                    if (resuming) {
+                        ++offline_items;
+                        continue;
+                    }
                     std::string detail = "Archipelago";
                     if (receipt.player == campaign->room.player && catalog.location_names.contains(receipt.location))
                         detail = catalog.location_names.at(receipt.location);
                     else if (receipt.player > 0 && receipt.player != campaign->room.player)
                         detail = "From " + display_name(ap.get_player_alias(receipt.player));
-                    campaign->notices.push_back({Notice::received, catalog.items.at(receipt.item).name, detail, i});
+                    campaign->received(i, std::move(detail));
                 }
+                resuming = false;
             }
         }
         if (gap) {
@@ -195,7 +220,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     }));
     ap.set_data_package_changed_handler([&](const Json&) { dirty = true; });
     ap.set_bounced_handler([&](const Json& packet) {
-        if (!synced || !subscribe || !packet.contains("tags") || !packet.at("tags").is_array()) return;
+        if (!synced || !campaign->subscribed || !packet.contains("tags") || !packet.at("tags").is_array()) return;
         const auto& tags = packet.at("tags");
         if (std::find(tags.begin(), tags.end(), "DeathLink") == tags.end()) return;
         if (!packet.contains("data") || !packet.at("data").is_object()) return;
@@ -219,11 +244,29 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         }
         if (synced && !stopped && ap.get_state() == APClient::State::SLOT_CONNECTED) {
             const auto now = Clock::now();
+            std::optional<int> interval;
+            if (now >= next_settings && campaign->room.options.at("death_link").get<bool>()) {
+                next_settings = now + 1s;
+                interval = death_interval();
+            }
             std::list<Id> pending;
             bool goal, link, died;
             {
                 std::scoped_lock guard(mutex);
                 auto& state = *campaign;
+                if (interval) state.set_death_interval(*interval);
+                std::erase_if(offline_checks, [&](Id id) {
+                    if (!state.reported.contains(id)) return false;
+                    state.confirmed.erase(id);
+                    ++uploaded;
+                    return true;
+                });
+                if (offline_checks.empty() && (uploaded || offline_items)) {
+                    auto detail = std::to_string(uploaded) + (uploaded == 1 ? " check sent" : " checks sent") +
+                                  "   " + std::to_string(offline_items) + (offline_items == 1 ? " item received" : " items received");
+                    state.notices.push_back({Notice::synced, "Archipelago", detail});
+                    uploaded = offline_items = 0;
+                }
                 if (dirty && ap.is_data_package_valid()) {
                     auto labels = std::make_shared<Scouts>();
                     for (const auto& [id, scout] : placements) {
@@ -276,12 +319,15 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 goal_sent = ap.StatusUpdate(APClient::ClientStatus::GOAL);
                 if (goal_sent) log("Sent GOAL to Archipelago.");
             }
-            if (died && subscribe)
+            if (died && campaign->subscribed)
                 ap.Bounce({{"time", ap.get_server_time()}, {"source", config.slot}}, {}, {}, {"DeathLink"});
-            if (subscribe != link) {
+            if (campaign->subscribed != link) {
                 std::list<std::string> tags{"AP"};
                 if (link) tags.emplace_back("DeathLink");
-                if (ap.ConnectUpdate(false, 0, true, tags)) subscribe = link;
+                if (ap.ConnectUpdate(false, 0, true, tags)) {
+                    std::scoped_lock guard(mutex);
+                    campaign->subscribed = link;
+                }
             }
         }
     };

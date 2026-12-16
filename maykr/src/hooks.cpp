@@ -96,10 +96,14 @@ struct Bridge {
     RewardUser reward_user;
     Purchase purchase;
     ChargeTarget charge_target;
+    float (*projectile_speed)(Ptr, Ptr);
     std::atomic<Ptr> environment_only = nullptr;
     Revive can_revive;
     Overlay overlay;
     NewGame new_game;
+    void (*campaign_slots)(Ptr);
+    std::atomic_bool waiting_for_client = true;
+    bool waiting_for_room = false;
     Continue resume;
     ContinueSlot continue_slot;
     bool (*can_continue)(Ptr);
@@ -165,7 +169,7 @@ struct Bridge {
     const char* stop_reason() const {
         if (runtime.conflict)
             return "This save and room don't match. Reconnect to the original room and slot or ask the host to restore the matching .apsave.";
-        return "Archipelago stopped. Check the room, slot and password, then relaunch the game from the client.";
+        return "Archipelago stopped. Check the room, slot and password, then restart the game.";
     }
 
     void blocked(std::string_view action, const std::string& save, int chapter, const std::string& reason,
@@ -188,8 +192,7 @@ struct Bridge {
             } else if (!c || !c->ready) reason = "Wait for Archipelago to finish syncing.";
             else if (save.empty()) reason = "Could not read the campaign slot. Select the save again.";
             else if (!c->selected(save)) {
-                reason = c->reserved_save().empty() ? "This save isn't linked to this room. Reconnect to its original room and slot."
-                                                    : "This room uses " + c->reserved_save() + ". Select that save.";
+                reason = "Open Campaign and select the Archipelago save for this room.";
                 notify = true;
             } else if (!chapter) reason = "This map is unavailable. Select a chapter from this room.";
             else if (!c->accessible(chapter)) reason = "Chapter locked. Select an unlocked chapter for this room.";
@@ -236,9 +239,18 @@ struct Bridge {
         if (!c || !c->ready || runtime.stopped) {
             playing_ap = false;
             engine.set_tutorials_disabled(disable_tutorials());
+            if (waiting_for_client) {
+                waiting_for_room = true;
+                engine.notify("Open DOOM The Dark Ages Client in Archipelago and connect to your slot. Maykr will retry automatically.");
+            }
             return;
         }
+        if (waiting_for_room) {
+            waiting_for_room = false;
+            engine.notify("Archipelago connected. Open Campaign to see your save.");
+        }
         playing_ap = current.chapter && selected(current.save);
+        if (playing_ap) engine.combat_frame(current, c->room.options.value("trap_safety", true));
         engine.set_tutorials_disabled(disable_tutorials());
         std::deque<Event> batch;
         {
@@ -307,6 +319,31 @@ struct Bridge {
 // the game's command table keeps the callbacks until process exit
 Bridge* bridge;
 
+constexpr char ap_save[] = "AUTOSAVE0";
+
+void campaign_slots(Ptr screen) {
+    auto& b = *bridge;
+    std::string save;
+    bool reserved = false;
+    try {
+        {
+            std::scoped_lock guard(b.runtime.mutex);
+            auto c = b.runtime.campaign.get();
+            if (b.runtime.stopped) b.engine.notify(b.stop_reason());
+            else if (c && c->ready) {
+                reserved = !c->reserved_save().empty();
+                save = reserved ? c->reserved_save() : ap_save;
+            }
+            else if (!b.waiting_for_client) b.engine.notify("Archipelago is syncing. Reopen Campaign once connected.");
+        }
+        if (!reserved && !save.empty() && b.engine.save_exists(save)) {
+            b.engine.notify("The Archipelago slot is occupied. Connect to its original room and restart the game.");
+            save.clear();
+        }
+        b.engine.list_campaign(screen, save, b.campaign_slots);
+    } catch (...) { b.runtime.fail("Cannot display the Archipelago save."); }
+}
+
 void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
     auto& b = *bridge;
     b.cancel_resume();
@@ -321,13 +358,14 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
             auto c = b.runtime.campaign.get();
             if (b.runtime.stopped) reason = b.stop_reason();
             else if (!c || !c->ready) reason = "Wait for Archipelago to connect before starting a campaign.";
-            else if (save.empty()) reason = "Select an empty campaign slot before starting New Game.";
+            else if (save != (c->reserved_save().empty() ? ap_save : c->reserved_save()))
+                reason = "Select the Archipelago save in Campaign.";
             else {
                 selected = b.engine.launch_option(c->room.options.at("starting_chapters").front());
                 if (!selected) reason = "Cannot find the starting chapter. Check the installed mod and catalog.";
-                else if (!c->reserve(save, b.engine.occupied(menu))) {
+                else if (b.engine.occupied(menu) || b.engine.save_exists(save) || !c->reserve(save, false)) {
                     selected = nullptr;
-                    reason = save + " contains a save outside this room. Choose an empty slot.";
+                    reason = "This slot contains a save. Reopen Campaign and use Continue.";
                 } else {
                     b.engine.randomize_keys = c->room.options.value("add_secret_keys_to_pool", true);
                 }
@@ -618,6 +656,12 @@ bool charge_target(Ptr filter, Ptr target, Ptr actor) {
     return b.runtime.stopped || b.environment_only != actor || !b.engine.targets_ai(target, actor);
 }
 
+float projectile_speed(Ptr ai, Ptr projectile) {
+    auto& b = *bridge;
+    const auto speed = b.projectile_speed(ai, projectile);
+    return b.runtime.stopped || !b.playing_ap ? speed : speed * b.engine.tempo.load();
+}
+
 Ptr settings_view(Ptr dataset) {
     auto& b = *bridge;
     auto view = b.settings_view(dataset);
@@ -632,10 +676,15 @@ bool tutorials(Ptr settings) {
 Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
     auto& b = *bridge;
     auto result = b.localized(decl, text, language, variant);
-    if (!b.playing_ap || b.runtime.stopped || !decl) return result;
+    if (b.runtime.stopped || !decl) return result;
     const char* path = *reinterpret_cast<const char**>(decl + 8);
     if (!path) return result;
     try {
+        if (!b.playing_ap) {
+            if (!std::strcmp(path, "ui/mainmenu/campaign_save_slot_new"))
+                b.engine.append_scout(result, "Archipelago");
+            return result;
+        }
         if (b.engine.feed_text(path, result)) return result;
         const auto& names = b.runtime.catalog.scout_strings;
         auto match = names.find(path);
@@ -706,8 +755,10 @@ void install(Bridge& b) {
     hook("reward", b.engine.reward_user, reward_user, b.reward_user);
     hook("purchase", b.engine.purchase, purchase, b.purchase);
     hook("chargeTarget", b.engine.charge_target, charge_target, b.charge_target);
+    hook("projectileSpeed", b.engine.projectile_speed, projectile_speed, b.projectile_speed);
     hook("canRevive", b.engine.can_revive, revive, b.can_revive);
     hook("overlay", b.engine.overlay, overlay, b.overlay);
+    hook("campaignSlots", b.engine.campaign_slots, campaign_slots, b.campaign_slots);
     hook("newGame", b.engine.new_game, new_game, b.new_game);
     hook("continueSlot", b.engine.continue_slot, continue_slot, b.continue_slot);
     hook("canContinue", b.engine.can_continue, can_continue, b.can_continue);
@@ -736,14 +787,6 @@ void start() noexcept try {
     log_line("Maykr started in DOOMTheDarkAges.exe.");
     const bool supported = supported_build();
     auto root = local_folder();
-    auto request = root / "connection.json";
-    if (!fs::exists(request)) {
-        log_line("No connection.json. No hooks installed.");
-        return;
-    }
-    log_line("Reading connection.json.");
-    const auto cfg = connection(request, true);
-    log_line("Consumed connection.json.");
     if (!supported) {
         log_line("Unsupported build. No hooks installed.");
         return;
@@ -760,8 +803,12 @@ void start() noexcept try {
     log_line("Steam account ready. Preparing hooks.");
     bridge = pending.release();
     install(*bridge);
-    log_line("Connecting to Archipelago.");
-    bridge->runtime.run(cfg, root / "campaigns" / std::to_string(bridge->account));
+    log_line("Waiting for the local Archipelago client.");
+    if (auto cfg = wait_for_client(root, bridge->runtime.stopped)) {
+        bridge->waiting_for_client = false;
+        log_line("Connecting to Archipelago.");
+        bridge->runtime.run(*cfg, root / "campaigns" / std::to_string(bridge->account));
+    }
 } catch (const Json::exception&) {
     if (bridge) bridge->runtime.stopped = true;
     log_line("Invalid catalog or campaign data.");

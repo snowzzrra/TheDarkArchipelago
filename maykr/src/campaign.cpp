@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <fstream>
+#include <format>
 
 namespace maykr {
 namespace {
@@ -37,6 +38,10 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
             }
             if (!held.is_array()) throw std::runtime_error("Invalid recovery list.");
             progress = saved.get<Progress>();
+            death_interval = saved.value("death_interval", 1);
+            deaths = saved.value("deaths", 0);
+            if (death_interval < 1 || death_interval > 99 || deaths < 0 || deaths >= death_interval)
+                throw std::runtime_error("Invalid DeathLink count.");
             if (saved.contains("credit_targets")) saved.at("credit_targets").get_to(credit_targets);
             if (progress.next > progress.history.size() ||
                 !std::ranges::all_of(progress.uncertain, [&](size_t i) { return progress.steps.contains(i); }) ||
@@ -86,6 +91,10 @@ Campaign::~Campaign() { CloseHandle(lock); }
 
 void Campaign::save() const {
     Json saved = progress;
+    if (deaths) {
+        saved["death_interval"] = death_interval;
+        saved["deaths"] = deaths;
+    }
     if (!credit_targets.empty()) saved["credit_targets"] = credit_targets;
     if (progress.uncertain.size() <= 1)
         saved["uncertain"] = progress.uncertain.empty() ? -1 : int64_t(*progress.uncertain.begin());
@@ -281,6 +290,10 @@ Action Campaign::delivery(size_t index, size_t step) const {
     const Id id = history.at(index).item;
     const auto& item = catalog.items.at(id);
     auto action = item.actions.at(step);
+    if (action.kind == Action::unlock) {
+        const auto mode = room.options.value("mastery_requirements", "original");
+        action.amount = mode == "quarter" ? 4 : mode == "half" ? 2 : 1;
+    }
     if (item.tiers) {
         const auto tier = 1 + std::count_if(history.begin(), history.begin() + index,
             [id](const Receipt& r) { return r.item == id; });
@@ -363,7 +376,7 @@ void Campaign::reconcile_credits(Engine& engine) {
     }
 }
 
-void Campaign::deliver(int chapter, Engine& engine) {
+void Campaign::deliver(const Frame& frame, bool playable, Engine& engine) {
     auto apply = [&](size_t i) {
         if (progress.uncertain.contains(i)) return false;
         if (auto retry = retries.find(i); retry != retries.end()) {
@@ -371,6 +384,7 @@ void Campaign::deliver(int chapter, Engine& engine) {
             retries.erase(retry);
         }
         const auto action = delivery(i, progress.steps.contains(i) ? progress.steps.at(i) : 0);
+        if (action.kind == Action::surge && Clock::now() < next_shot) return false;
         if (action.kind == Action::currency) {
             const int before = engine.settled_balance(action);
             if (before < 0) return false;
@@ -387,7 +401,10 @@ void Campaign::deliver(int chapter, Engine& engine) {
         if (result == Result::applied) complete(i);
         else if (!progress.steps.at(i)) progress.steps.erase(i);
         save();
-        if (result == Result::applied) return true;
+        if (result == Result::applied) {
+            if (action.kind == Action::surge) next_shot = Clock::now() + std::chrono::milliseconds(850);
+            return true;
+        }
         retries[i] = Clock::now() + std::chrono::seconds(2);
         return false;
     };
@@ -397,7 +414,7 @@ void Campaign::deliver(int chapter, Engine& engine) {
             save();
         }
     }
-    if (!chapter) return;
+    if (!playable) return;
     for (Id starter : loadout) {
         for (size_t i = progress.next; i < server_items; ++i) {
             const auto& r = progress.history[i];
@@ -412,7 +429,9 @@ void Campaign::deliver(int chapter, Engine& engine) {
         const auto& receipt = progress.history[i];
         if (receipt.location == -2 && std::find(loadout.begin(), loadout.end(), receipt.item) != loadout.end()) continue;
         const auto& item = catalog.items.at(receipt.item);
-        if (item.chapter && chapter != item.chapter) continue;
+        if (item.chapter && frame.chapter != item.chapter) continue;
+        if (item.trap && room.options.value("trap_safety", true) && !frame.safe_combat) continue;
+        if (item.family == "powerup" && (!in_combat || (i < waiting_end && !ready_powerups.contains(i)))) continue;
         if (std::ranges::any_of(item.needs, [&](const auto& name) { return !owns(name); })) continue;
         if (item.actions.front().kind == Action::currency && std::ranges::any_of(progress.uncertain, [&](size_t held) {
             auto action = delivery(held, progress.steps.at(held));
@@ -422,9 +441,107 @@ void Campaign::deliver(int chapter, Engine& engine) {
     }
 }
 
+void Campaign::received(size_t index, std::string detail) {
+    const auto& history = progress.history;
+    const auto id = history.at(index).item;
+    const auto& item = catalog.items.at(id);
+    if (item.filler) {
+        auto last = std::find_if(notices.rbegin(), notices.rend(), [](const Notice& n) { return n.kind == Notice::received; });
+        if (last != notices.rend() && last->index + last->copies == index && history[last->index].item == id) {
+            ++last->copies;
+            if (last->detail != detail) last->detail = "Archipelago";
+            return;
+        }
+    }
+    Notice notice{Notice::received, item.name, std::move(detail), index};
+    if (item.family == "weapon" || item.family == "melee") {
+        for (size_t i = progress.next; i < index; ++i) {
+            const auto& upgrade = catalog.items.at(history[i].item);
+            if (!applied(i) && upgrade.family == "upgrade" && std::ranges::find(upgrade.needs, item.name) != upgrade.needs.end())
+                notice.stored.push_back(i);
+        }
+        std::erase_if(notices, [&](const Notice& n) { return std::ranges::binary_search(notice.stored, n.index); });
+    }
+    notices.push_back(std::move(notice));
+}
+
+void Campaign::announce(const Frame& frame, Engine& engine) {
+    using namespace std::chrono_literals;
+    const auto now = Clock::now();
+    if (notices.empty() || now < next_notice || (!frame.playing && !goal())) return;
+    auto item_at = [&](size_t i) -> const Item& { return catalog.items.at(progress.history.at(i).item); };
+    auto current = std::ranges::find_if(notices, [&](const Notice& n) {
+        return n.kind != Notice::received || !item_at(n.index).filler;
+    });
+    if (current == notices.end()) {
+        current = notices.begin();
+        if (now < current->queued + 400ms) return;
+    }
+    auto& notice = *current;
+    if (notice.kind == Notice::received) {
+        const auto i = notice.index;
+        const auto& item = item_at(i);
+        if (!notice.stored.empty()) {
+            auto pending = [&](size_t index) {
+                return index < server_items && !applied(index) && !progress.uncertain.contains(index) && !retries.contains(index);
+            };
+            if (frame.playing && catalog.chapters.at(frame.chapter).slayer &&
+                (pending(i) || (applied(i) && std::ranges::any_of(notice.stored, pending)))) return;
+            auto activated = std::ranges::count_if(notice.stored, [&](size_t upgrade) { return applied(upgrade); });
+            if (activated)
+                notice.detail = "+" + std::to_string(activated) + (activated == 1 ? " upgrade activated" : " upgrades activated");
+        }
+        if (notice.copies > 1) notice.title += " x" + std::to_string(notice.copies);
+        if (!applied(i)) {
+            auto missing = std::ranges::find_if(item.needs, [&](const auto& name) { return !owns(name); });
+            if (missing != item.needs.end()) notice.detail = "Waiting for " + *missing;
+            else if (item.family == "secret_key" && item.chapter != frame.chapter)
+                notice.detail = "Waiting for " + catalog.chapters.at(item.chapter).name;
+            else if (frame.chapter && !catalog.chapters.at(frame.chapter).slayer)
+                notice.detail = "Waiting for a Slayer chapter";
+            else if (item.family == "powerup" && (!in_combat || (i < waiting_end && !ready_powerups.contains(i)))) {
+                notice.kind = Notice::ready;
+                notice.detail = "Waiting for the next fight";
+            } else if (item.trap && room.options.value("trap_safety", true) && !frame.safe_combat)
+                notice.detail = "Waiting for safe combat";
+            else if (item.family == "life_sigil" && retries.contains(i))
+                notice.detail = "Waiting for a free Life Sigil slot";
+        }
+    }
+    engine.announce(notice);
+    notices.erase(current);
+    next_notice = now + 2800ms;
+}
+
+void Campaign::counters(const Frame& frame, Engine& engine) {
+    const auto found = reported.size() + progress.pending.size();
+    const auto left = deaths_left();
+    const auto now = Clock::now();
+    if (now < next_counter || (found == shown_checks && left == shown_deaths && frame.chapter == shown_chapter)) return;
+    shown_checks = found;
+    shown_deaths = left;
+    shown_chapter = frame.chapter;
+    next_counter = now + std::chrono::milliseconds(2800);
+    auto text = std::format("Checks {}/{}", found, locations.size());
+    if (left) text += std::format("    DeathLink in {} death{}", left, left == 1 ? "" : "s");
+    engine.counters(text);
+}
+
+void Campaign::set_death_interval(int interval) {
+    if (interval == death_interval) return;
+    death_interval = interval;
+    if (std::exchange(deaths, 0)) save();
+}
+
 void Campaign::died() {
+    in_combat = false;
     restore = true;
-    if (link && Clock::now() >= suppress_until) outgoing = true;
+    shown_chapter = 0;
+    if (link && subscribed && Clock::now() >= suppress_until) {
+        deaths = (deaths + 1) % death_interval;
+        if (!deaths) outgoing = true;
+        if (death_interval > 1) save();
+    }
     suppress_until = {};
     link = false;
 }
@@ -434,6 +551,9 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     confirm(frame);
     const bool bound = !frame.save.empty() && frame.save == progress.save;
     if (!bound || last_chapter != frame.chapter || last_player != frame.player) {
+        in_combat = false;
+        shown_chapter = 0;
+        next_counter = now + std::chrono::milliseconds(500);
         observed_balances.clear();
         last_chapter = frame.chapter;
         last_player = frame.player;
@@ -453,12 +573,18 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         else prompt("Load " + reservation + " to play this campaign.");
         return;
     }
-    if ((frame.playing || goal()) && !notices.empty() && now >= next_notice) {
-        engine.announce(notices.front());
-        notices.pop_front();
-        next_notice = now + std::chrono::milliseconds(2800);
-    }
     const bool playable = frame.playing && accessible(frame.chapter) && catalog.chapters.at(frame.chapter).slayer;
+    if (frame.playing) {
+        const bool fighting = playable && frame.combat;
+        if (fighting && !in_combat) {
+            waiting_end = server_items;
+            ready_powerups.clear();
+            for (size_t i = progress.next; i < waiting_end && ready_powerups.size() < 3; ++i)
+                if (!applied(i) && !progress.uncertain.contains(i) &&
+                    catalog.items.at(progress.history[i].item).family == "powerup") ready_powerups.insert(i);
+        }
+        in_combat = fighting;
+    }
     const bool can_try = now >= next_try;
     // retry missing gear independently of pending receipts
     if (playable && restore && can_try) {
@@ -469,7 +595,9 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     last_prompt.clear();
     if (!playable) {
         incoming = {};
-        deliver(0, engine);
+        deliver(frame, false, engine);
+        if (frame.playing) counters(frame, engine);
+        announce(frame, engine);
         return;
     }
     link = frame.difficulty >= 0 && frame.difficulty <= 3 && room.options.at("death_link").get<bool>();
@@ -485,6 +613,8 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
             suppress_until = now + std::chrono::seconds(8);
         return;
     }
-    if (can_try) deliver(frame.chapter, engine);
+    if (can_try) deliver(frame, true, engine);
+    counters(frame, engine);
+    announce(frame, engine);
 }
 }
