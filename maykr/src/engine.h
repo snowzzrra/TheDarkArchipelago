@@ -60,6 +60,7 @@ public:
     std::string purchase_command(Ptr quest, Ptr reward) const;
     std::string identify_purchase(Ptr request, Ptr& actor) const;
     int wallet(Ptr actor, const Price& price) const;
+    std::optional<bool> purchased(const Price& price) const override;
     bool targets_ai(Ptr target, Ptr actor) const;
     Frame frame();
     void combat_frame(Frame& state, bool safety);
@@ -68,6 +69,7 @@ public:
     void announce(const Notice& message) override;
     void counters(const std::string& text) override;
     Result apply(const Action& action) override;
+    Result attempt(const Action& action, const Intent& persist) override;
     int settled_balance(const Action& action) override;
     bool restore(const Action& action) override;
     bool death(bool hardcore) override;
@@ -104,13 +106,19 @@ private:
     int64_t last_parry = 0;
     Clock::time_point stable_since{}, tempo_end{};
     void update_debuffs(bool cancel);
-    Result launch_surge(const std::string& key);
-    Result spawn_reward(const Action& action);
+    Result launch_surge(const std::string& key, const Intent& persist);
+    Result spawn_reward(const Action& action, const Intent& persist);
     Result adaptive_ammo();
     Ptr notification_type, notification_menu, show_notification;
     struct Credit { int before; Clock::time_point deadline; };
     std::map<std::string, Credit> pending_credits;
     struct Footprint { float x, y, z; };
+    struct Formation {
+        size_t receipt;
+        Footprint center;
+        float step_x, step_y;
+    };
+    std::optional<Formation> formation;
     Ptr spawn(Ptr decl, const Footprint& point) const;
     std::deque<Footprint> trail;
     Clock::time_point next_spawn{};

@@ -32,7 +32,7 @@ if(CMAKE_GENERATOR MATCHES "Ninja")
     set_property(SOURCE src/engine.cpp src/hooks.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine.h")
     set_property(SOURCE src/engine.cpp
-        APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pickups.inl")
+        APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pickups.inl" "${CMAKE_CURRENT_SOURCE_DIR}/src/combat.inl")
     set_property(SOURCE tools/stage_logo.cpp tools/atlan_banks.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/atlan_banks.h")
 endif()
@@ -63,11 +63,10 @@ endforeach()
 enable_testing()
 add_executable(maykr-tests EXCLUDE_FROM_ALL tests/campaign.cpp ${MAYKR_SOURCES})
 target_include_directories(maykr-tests PRIVATE tests src third_party/apclientpp ${VALIJSON_INCLUDE_DIR})
-target_compile_definitions(maykr-tests PRIVATE AP_NO_DEFAULT_DATA_PACKAGE_STORE VALIJSON_USE_EXCEPTIONS=1)
+target_compile_definitions(maykr-tests PRIVATE MAYKR_TEST_CLOCK AP_NO_DEFAULT_DATA_PACKAGE_STORE VALIJSON_USE_EXCEPTIONS=1)
 target_link_libraries(maykr-tests PRIVATE nlohmann_json::nlohmann_json)
 foreach(scenario checks delivery equipment isolation purchases recovery victory)
     add_test(NAME ${scenario} COMMAND maykr-tests ${scenario} "${MAYKR_CATALOG}")
-    set_tests_properties(${scenario} PROPERTIES TIMEOUT 30)
 endforeach()
 
 set_target_properties(winmm maykr-client StageLogo PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")

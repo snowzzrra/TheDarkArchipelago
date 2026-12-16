@@ -65,7 +65,6 @@ uint64_t steam_account() {
 struct Event {
     Frame origin;
     std::string command;
-    int spent;
 };
 
 struct ChapterAccess {
@@ -167,6 +166,8 @@ struct Bridge {
     }
 
     const char* stop_reason() const {
+        if (runtime.missing_history)
+            return "Missing campaign.json. Restore the matching campaign history from backup before playing.";
         if (runtime.conflict)
             return "This save and room don't match. Reconnect to the original room and slot or ask the host to restore the matching .apsave.";
         return "Archipelago stopped. Check the room, slot and password, then restart the game.";
@@ -208,14 +209,14 @@ struct Bridge {
         return result;
     }
 
-    void enqueue(std::string command, Ptr source, std::string_view via, int spent = 0) {
+    void enqueue(std::string command, Ptr source, std::string_view via) {
         std::scoped_lock guard(mutex);
         const bool valid = frame.chapter && !frame.save.empty() && (!source || source == map);
         log_line(std::format("Received via {}: {} (chapter {}, save {}, {}).", via, command,
                              frame.chapter, frame.save, valid ? "queued" : "wrong map or save"));
         if (!valid) return;
         if (events.size() >= 1024) throw std::runtime_error("Too many pending console events.");
-        events.push_back({frame, std::move(command), spent});
+        events.push_back({frame, std::move(command)});
     }
 
     void update() {
@@ -273,7 +274,7 @@ struct Bridge {
                 exit = current.save == event.origin.save && current.chapter == event.origin.chapter &&
                     (c->progress.finishing.contains(current.chapter) || c->progress.finished.contains(current.chapter));
             } else {
-                c->signal(event.origin, event.command, event.spent);
+                c->signal(event.origin, event.command);
                 auto check = runtime.catalog.checks.find({
                     event.command.starts_with("tda_check ") ? event.origin.chapter : 0, event.command});
                 if (check != runtime.catalog.checks.end()) {
@@ -590,33 +591,34 @@ void reward_user(Ptr system, Ptr quest, Ptr reward, bool notify) {
 
 bool purchase(Ptr request) {
     auto& b = *bridge;
-    if (!request || b.runtime.stopped) return b.purchase(request);
-    std::string command;
+    if (!request) return b.purchase(request);
     const Price* price = nullptr;
     Ptr actor = nullptr;
     int before = -1;
     try {
-        command = b.engine.identify_purchase(request, actor);
-        if (!command.empty()) {
-            const auto id = b.runtime.catalog.checks.at({0, command});
-            price = &b.runtime.catalog.prices.at(id);
-            before = b.engine.wallet(actor, *price);
+        const auto command = b.engine.identify_purchase(request, actor);
+        if (command.empty()) return b.purchase(request);
+        if (b.runtime.stopped) return false;
+        const auto id = b.runtime.catalog.checks.at({0, command});
+        price = &b.runtime.catalog.prices.at(id);
+        before = b.engine.wallet(actor, *price);
+        std::scoped_lock guard(b.runtime.mutex, b.mutex);
+        auto c = b.selected(b.frame.save);
+        if (!c || !c->begin_purchase(b.frame, id, before)) {
+            log_line(std::format("Shrine refused {}. Balance {}, cost {}.", command, before, price->amount));
+            return false;
         }
     } catch (...) {
-        b.runtime.fail("Cannot read the Shrine price.");
-        return false;
-    }
-    if (price && before < price->amount) {
-        log_line(std::format("Shrine refused {}. Balance {}, cost {}.", command, before, price->amount));
+        b.runtime.fail("Cannot save the pending Shrine payment.");
         return false;
     }
     const bool paid = b.purchase(request);
-    if (!paid || !price) return paid;
     try {
         const int after = b.engine.wallet(actor, *price);
+        std::scoped_lock guard(b.runtime.mutex);
+        b.runtime.campaign->end_purchase(paid, after);
         log_line(std::format("Shrine {} -{}: {} -> {}.", price->stat, price->amount, before, after));
-        if (after == before - price->amount) b.enqueue(std::move(command), nullptr, "shrine", before - after);
-        else log_line("Shrine debit mismatch. Check withheld.");
+        if (paid && after != before - price->amount) log_line("Shrine debit mismatch. Check withheld.");
     } catch (...) { b.runtime.fail("Cannot verify the Shrine payment."); }
     return paid;
 }

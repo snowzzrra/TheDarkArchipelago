@@ -66,10 +66,11 @@ Item decode(const Json& entry) {
         if (key != "ai/fodder/imp" && key != "ai/fodder/soldier_blaster" && key != "ai/fodder/lostsoul" &&
             key != "ai/fodder/soldier_shield_tier3" && key != "ai/heavy/revenant_blood" && key != "ai/heavy/hellknight")
             throw std::runtime_error("Unsupported enemy trap.");
-        add(Action::enemy, key);
-        item.actions.back().amount = entry.value("count", 1);
-        if (item.actions.back().amount != (key == "ai/fodder/soldier_shield_tier3" ? 5 : 1))
+        const int count = entry.value("count", 1);
+        if (count != (key == "ai/fodder/soldier_shield_tier3" ? 5 : 1))
             throw std::runtime_error("Invalid enemy formation.");
+        for (int i = 0; i < count; ++i)
+            item.actions.push_back({Action::enemy, key, 1, 0, i, count});
     } else if (item.family == "debuff") {
         add(Action::debuff, key);
     } else if (item.family == "surge") {
@@ -167,8 +168,9 @@ Catalog::Catalog(const fs::path& file) {
             const auto quest = level.value("quest", tree.value("quest", ""));
             if (quest.empty()) throw std::runtime_error("Missing Shrine quest.");
             preview(level);
-            check(0, "tda_buy " + quest + " " + level.at("step").get<std::string>(), level);
-            prices.emplace(level.at("id"), Price{wallets.at(level.at("currency")), level.at("cost")});
+            const auto step = level.at("step").get<std::string>();
+            check(0, "tda_buy " + quest + " " + step, level);
+            prices.emplace(level.at("id"), Price{wallets.at(level.at("currency")), level.at("cost"), quest, step});
             upgrade = &item(level.at("upgrade"));
             upgrade->needs.push_back(tree.at("base"));
         }

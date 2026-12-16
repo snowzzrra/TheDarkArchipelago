@@ -39,6 +39,7 @@ void Game::combat_frame(Frame& state, bool safety) {
         effects_map = map;
         rust = jam = nullptr;
         tempo_end = next_spawn = stable_since = {};
+        formation.reset();
         trail.clear();
     }
     Position feet{}, view{};
@@ -54,6 +55,7 @@ void Game::combat_frame(Frame& state, bool safety) {
         if (trail.size() > 48) trail.pop_front();
     } else {
         stable_since = {};
+        formation.reset();
         trail.clear();
     }
     const bool cancel = safety && !state.safe_combat;
@@ -123,39 +125,50 @@ Ptr Game::spawn(Ptr decl, const Footprint& point) const {
     return actor;
 }
 
-Result Game::spawn_reward(const Action& action) {
+Result Game::spawn_reward(const Action& action, const Intent& persist) {
     Position feet{}, view{};
     if (!player_body(player, entity_origin, feet, view) || !field(map, 0x255b58) ||
         !field(player, 0xa8) || field(field(player, 0xa8)) != map) return Result::retry;
     const auto decl = call<Ptr>(find_decl, entity_type, action.key.c_str(), 1);
     if (!decl || !field(decl, 0x108)) return Result::retry;
     if (action.kind == Action::boost) {
+        persist();
         const auto prop = spawn(decl, {feet.x, feet.y, feet.z + .5f});
         if (!prop) return Result::retry;
         if (field(prop) == module_base() + 0x36bd3b8) call<bool>(pickup, prop, player, true);
         return Result::applied;
     }
     if (Clock::now() < next_spawn) return Result::retry;
-    const bool line = action.amount > 1;
+    const bool line = action.formation_size > 1;
     const bool flying = action.key == "ai/fodder/lostsoul";
-    auto spot = std::find_if(trail.rbegin(), trail.rend(), [&](const Footprint& p) {
+    auto suitable = [&](const Footprint& p) {
         const auto distance = std::hypot(feet.x - p.x, feet.y - p.y);
         const float minimum = line || flying ? 8.f : 3.f;
         return distance >= minimum && distance <= minimum + 4.f && std::abs(feet.z - p.z) < .55f;
-    });
-    if (spot == trail.rend()) return Result::retry;
-    const float dx = feet.x - spot->x, dy = feet.y - spot->y;
-    const float spacing = 2.f / std::hypot(dx, dy);
-    for (int i = 0; i < action.amount; ++i) {
-        const float offset = (i - action.amount / 2) * spacing;
-        spawn(decl, {spot->x - dy * offset, spot->y + dx * offset, spot->z + (flying ? 2.f : 0.f)});
+    };
+    if (!line || !formation || formation->receipt != action.receipt || !suitable(formation->center)) {
+        auto spot = std::find_if(trail.rbegin(), trail.rend(), suitable);
+        if (spot == trail.rend()) return Result::retry;
+        const float dx = feet.x - spot->x, dy = feet.y - spot->y;
+        const float spacing = 2.f / std::hypot(dx, dy);
+        formation = Formation{action.receipt, *spot, -dy * spacing, dx * spacing};
     }
-    next_spawn = Clock::now() + std::chrono::seconds(4);
-    trail.clear();
+    auto point = formation->center;
+    const auto offset = action.member - action.formation_size / 2;
+    point.x += offset * formation->step_x;
+    point.y += offset * formation->step_y;
+    if (flying) point.z += 2.f;
+    persist();
+    if (!spawn(decl, point)) return Result::retry;
+    if (action.member + 1 == action.formation_size) {
+        formation.reset();
+        next_spawn = Clock::now() + std::chrono::seconds(4);
+        trail.clear();
+    }
     return Result::applied;
 }
 
-Result Game::launch_surge(const std::string& key) {
+Result Game::launch_surge(const std::string& key, const Intent& persist) {
     if (!field(player, 0xa8) || field(field(player, 0xa8)) != map ||
         !field(map, 0x255b58)) return Result::retry;
     auto decl = call<Ptr>(find_decl, projectile_type, key.c_str(), 1);
@@ -180,6 +193,7 @@ Result Game::launch_surge(const std::string& key) {
         origin = {pos.x - dx / distance, pos.y - dy / distance, eye.z};
     }
     if (!attacker) return Result::retry;
+    persist();
     auto shot = spawn(field(decl, 0x320), {origin.x, origin.y, origin.z});
     if (!shot || field(shot) != module_base() + 0x396b160) return Result::uncertain;
     const float dx = eye.x - origin.x, dy = eye.y - origin.y, distance = std::hypot(dx, dy);

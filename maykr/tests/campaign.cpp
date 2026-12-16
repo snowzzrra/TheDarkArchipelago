@@ -32,7 +32,8 @@ void expect_rejection(auto action) {
 }
 
 struct Profile {
-    fs::path path = fs::current_path() / ("maykr-test-" + std::to_string(Clock::now().time_since_epoch().count()));
+    fs::path path = fs::current_path() / ("maykr-test-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     Profile() { require(fs::create_directory(path), "Cannot create isolated profile."); }
     ~Profile() {
         std::error_code error;
@@ -68,7 +69,10 @@ struct Save final : Engine {
     bool death(bool) override { return false; }
 
     void play(Campaign& campaign, const Frame& frame = hebeth) {
-        for (int i = 0; i < 30; ++i) campaign.tick(frame, *this);
+        for (int i = 0; i < 30; ++i) {
+            Clock::current += std::chrono::milliseconds(10);
+            campaign.tick(frame, *this);
+        }
     }
 };
 
@@ -265,7 +269,7 @@ void delivery(const fs::path& path, const fs::path& profile) {
     resumed.reconcile(0, history, {});
     save.play(resumed);
     require(save.effects == checkpoint && !save.lives, "Restart repeated an effect.");
-    history.insert(history.end(), {{51000201, 107, 2}, {51000213, 108, 2}, {51000215, 109, 2},
+    history.insert(history.end(), {{51000201, 112, 2}, {51000213, 108, 2}, {51000215, 109, 2},
                                   {51000217, 110, 2}, {51000212, 111, 2}});
     resumed.reconcile(0, history, {});
     save.play(resumed, {hebeth.save, 3, true});

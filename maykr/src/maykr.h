@@ -19,7 +19,14 @@ namespace maykr {
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using Id = std::int64_t;
+#ifdef MAYKR_TEST_CLOCK
+struct Clock : std::chrono::steady_clock {
+    static inline time_point current{};
+    static time_point now() noexcept { return current; }
+};
+#else
 using Clock = std::chrono::steady_clock;
+#endif
 inline constexpr char game[] = "DOOM: The Dark Ages";
 
 struct Connection {
@@ -41,6 +48,8 @@ struct Action {
     std::string key;
     int amount = 1;
     int reserve = 0;
+    int member = 0, formation_size = 1;
+    size_t receipt = 0;
 };
 struct Item {
     std::string name, family;
@@ -54,6 +63,7 @@ struct Item {
 struct Price {
     std::string stat;
     int amount;
+    std::string quest, step;
 };
 using Counts = std::map<std::string, int>;
 struct Mission {
@@ -93,6 +103,9 @@ struct Catalog {
 struct CampaignConflict : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
+struct MissingHistory : CampaignConflict {
+    using CampaignConflict::CampaignConflict;
+};
 struct Room {
     std::string seed, slot;
     int team, player;
@@ -103,7 +116,7 @@ struct Receipt {
     Id item, location;
     int player;
     unsigned flags;
-    bool operator==(const Receipt&) const = default;
+    auto operator<=>(const Receipt&) const = default;
     NLOHMANN_DEFINE_TYPE_INTRUSIVE(Receipt, item, location, player, flags)
 };
 struct Progress {
@@ -134,12 +147,19 @@ struct Notice {
     size_t copies = 1;
     Clock::time_point queued = Clock::now();
     std::vector<size_t> stored;
+    bool waiting_shown = false;
     std::string heading() const {
         constexpr const char* labels[] = {"RECEIVED", "SENT", "VICTORY", "READY", "SYNCED"};
         return std::string(labels[kind]) + "   " + title;
     }
 };
 struct Engine {
+    using Intent = std::function<void()>;
+    virtual Result attempt(const Action& action, const Intent& persist) {
+        persist();
+        return apply(action);
+    }
+    virtual std::optional<bool> purchased(const Price&) const { return {}; }
     virtual Result apply(const Action& action) = 0;
     virtual int settled_balance(const Action&) = 0;
     virtual bool restore(const Action&) { return true; }
@@ -160,7 +180,9 @@ public:
     const Room room;
     const std::set<Id> locations;
     Progress progress;
-    size_t server_items = 0;
+    std::vector<Id> check_order;
+    size_t server_items() const { return server_order.size(); }
+    bool synced() const { return missing.empty(); }
     bool ready = false;
     bool link = false, subscribed = false, outgoing = false;
     Clock::time_point incoming{};
@@ -171,6 +193,8 @@ public:
     void reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked);
     void acknowledge(const std::set<Id>& checked);
     void signal(const Frame& frame, const std::string& command, int spent = 0);
+    bool begin_purchase(const Frame& frame, Id id, int balance);
+    void end_purchase(bool paid, int balance);
     void finish(int chapter);
     void tick(const Frame& frame, Engine& engine);
     void died();
@@ -187,6 +211,8 @@ public:
 private:
     fs::path file, account;
     std::vector<Id> loadout;
+    std::vector<size_t> server_order;
+    std::set<size_t> missing;
     std::string reservation;
     void* lock = nullptr;
     std::string last_prompt;
@@ -201,6 +227,13 @@ private:
     size_t waiting_end = 0;
     std::set<size_t> ready_powerups;
     std::map<size_t, int> credit_targets, observed_balances;
+    struct Purchase {
+        Id id;
+        int before;
+        NLOHMANN_DEFINE_TYPE_INTRUSIVE(Purchase, id, before)
+    };
+    std::optional<Purchase> purchase;
+    bool paying = false;
     std::map<size_t, Clock::time_point> retries;
     Clock::time_point suppress_until{}, next_try{}, next_mission{}, next_notice{}, next_shot{};
     void save() const;
@@ -227,6 +260,7 @@ struct Runtime {
     using Scouts = std::map<Id, std::string>;
     std::atomic<std::shared_ptr<const Scouts>> scouts;
     std::atomic_bool stopped = false, connected = false, conflict = false;
+    std::atomic_bool missing_history = false;
     std::function<void(const std::string&)> log;
     void run(const Connection& config, const fs::path& account, const std::string& ca = {});
     void fail(const std::string& message);

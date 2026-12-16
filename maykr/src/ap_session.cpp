@@ -90,6 +90,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         return [this, fn](const auto& arg) {
             if (stopped) return;
             try { fn(arg); }
+            catch (const MissingHistory& e) { missing_history = true; reject(e.what()); }
             catch (const CampaignConflict& e) { reject(e.what()); }
             catch (const Json::exception&) { fail("Invalid campaign or server data."); }
             catch (const std::exception& e) { fail(e.what()); }
@@ -162,15 +163,15 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         bool gap;
         {
             std::scoped_lock guard(mutex);
-            gap = (!synced && index != 0) || size_t(index) > campaign->server_items;
+            gap = (!synced && index != 0) || size_t(index) > campaign->server_items();
             if (gap) campaign->ready = false;
             else {
                 const auto& history = campaign->progress.history;
                 const auto first = history.size();
                 campaign->reconcile(index, items, ap.get_checked_locations());
-                if (!synced && campaign->server_items < first)
-                    log("Server restored " + std::to_string(campaign->server_items) + " of " +
-                        std::to_string(first) + " campaign items. Keeping local deliveries.");
+                if (!synced && !campaign->synced())
+                    log("Server restored " + std::to_string(campaign->server_items()) + " of " +
+                        std::to_string(history.size()) + " campaign items. Keeping local deliveries.");
                 for (size_t i = first; i < history.size(); ++i) {
                     const auto& receipt = history[i];
                     if (receipt.location == -2) continue;
@@ -293,20 +294,13 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                     retry = now + 10s;
                     sent.clear();
                 }
-                const auto& history = state.progress.history;
-                const auto& checks = state.progress.pending;
-                const auto next = state.server_items < history.size() ? &history[state.server_items] : nullptr;
-                if (next && next->player == state.room.player && checks.contains(next->location)) {
-                    // MultiServer sorts a batch by item, so replay one check at a time
-                    if (sent.insert(next->location).second) pending.push_back(next->location);
-                } else {
-                    for (Id id : checks) {
-                        // while waiting for another player, only send checks that won't take their item's index
-                        if (next && (!placements.contains(id) || placements.at(id).player == state.room.player)) continue;
-                        if (sent.insert(id).second) pending.push_back(id);
-                    }
+                // MultiServer sorts batches by recipient and item
+                for (Id id : state.check_order) {
+                    if (!state.progress.pending.contains(id)) continue;
+                    if (sent.insert(id).second) pending.push_back(id);
+                    break;
                 }
-                goal = !next && state.goal();
+                goal = state.synced() && state.progress.pending.empty() && state.goal();
                 link = state.link;
                 died = std::exchange(state.outgoing, false);
             }

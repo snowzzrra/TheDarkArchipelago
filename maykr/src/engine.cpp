@@ -371,6 +371,26 @@ std::string Game::identify_purchase(Ptr request, Ptr& actor) const {
     return {};
 }
 
+std::optional<bool> Game::purchased(const Price& price) const {
+    const auto list = quest_list();
+    if (!list) return {};
+    for (int i = 0; i < field<int>(list, 8); ++i) {
+        const auto quest = field(list) + i * 0xc8;
+        if (!field(quest, 8) || string_at(field(quest, 8) + 0x90) != price.quest) continue;
+        const auto steps = field(quest, 0x18);
+        const int count = field<int>(quest, 0x20);
+        if (!steps || count < 1 || count > 256) return {};
+        for (int j = 0; j < count; ++j) {
+            const auto step = steps + j * 0x80;
+            if (!field(step, 8)) continue;
+            const auto definition = call<Ptr>(purchase_step, field(step, 8));
+            if (definition && string_at(definition + 0x50) == price.step)
+                return field<unsigned char>(step, 0x5b) == 1;
+        }
+    }
+    return {};
+}
+
 int Game::wallet(Ptr actor, const Price& price) const {
     if (!actor) return -1;
     Stat stat{};
@@ -802,6 +822,68 @@ int Game::settled_balance(const Action& action) {
 
 #include "combat.inl"
 
+Result Game::attempt(const Action& action, const Intent& persist) {
+    const auto key = action.key.c_str();
+    switch (action.kind) {
+    case Action::drain: {
+        auto amount = action.amount;
+        if (action.reserve) {
+            const auto pool = inventory_item(player, key);
+            if (!pool) return Result::retry;
+            if (!*pool) return Result::applied;
+            const int count = call<int>(method(*pool, 0x168), *pool);
+            if (count <= action.reserve) return Result::applied;
+            amount = std::max(amount, action.reserve - count);
+        }
+        persist();
+        call<bool>(give, player, key, std::to_string(amount).c_str());
+        return Result::applied;
+    }
+    case Action::debuff:
+    case Action::powerup: {
+        auto effect = call<Ptr>(find_decl, status_type, key, 1);
+        auto statuses = call<Ptr>(method(player, 0x1168), player);
+        if (!effect || !statuses) return Result::retry;
+        if (auto active = call<Ptr>(find_status, statuses, effect))
+            if (call<bool>(method(active, 0x100), active)) return Result::retry;
+        const bool armor = action.key == "statuseffect/archipelago/rusty_armor";
+        if (action.kind == Action::debuff && (armor ? rust : jam)) return Result::retry;
+        persist();
+        if (action.kind == Action::debuff) {
+            if (armor) {
+                last_parry = field<int64_t>(player, 0x2f9b0 + 0x30);
+                rust = effect;
+            } else {
+                jam = effect;
+            }
+        }
+        struct { unsigned char pad[0x20]{}; Ptr decl; } request{{}, effect};
+        call<void>(gain_status, &request, player);
+        return Result::applied;
+    }
+    case Action::boost:
+    case Action::enemy:
+        return spawn_reward(action, persist);
+    case Action::surge:
+        return launch_surge(action.key, persist);
+    case Action::tempo: {
+        if (Clock::now() < tempo_end) return Result::retry;
+        auto settings = call<Ptr>(speed_settings);
+        if (!settings) return Result::retry;
+        const float speed = field<float>(settings, 0x38);
+        constexpr float levels[]{.5f, .75f, 1.f, 1.5f, 2.f};
+        const auto next = std::ranges::find_if(levels, [speed](float level) { return level > speed; });
+        if (speed <= 0 || next == std::end(levels)) return Result::retry;
+        persist();
+        tempo = *next / speed;
+        tempo_end = Clock::now() + std::chrono::seconds(8);
+        return Result::applied;
+    }
+    default:
+        return Engine::attempt(action, persist);
+    }
+}
+
 Result Game::apply(const Action& action) {
     const auto key = action.key.c_str();
     switch (action.kind) {
@@ -817,56 +899,8 @@ Result Game::apply(const Action& action) {
     case Action::adaptive_ammo:
         return adaptive_ammo();
     case Action::supply:
-    case Action::drain: {
-        int amount = action.amount;
-        if (action.reserve) {
-            const auto pool = inventory_item(player, key);
-            if (!pool) return Result::retry;
-            if (!*pool) return Result::applied;
-            const int count = call<int>(method(*pool, 0x168), *pool);
-            if (count <= action.reserve) return Result::applied;
-            amount = std::max(amount, action.reserve - count);
-        }
-        call<bool>(give, player, key, std::to_string(amount).c_str());
+        call<bool>(give, player, key, std::to_string(action.amount).c_str());
         return Result::applied;
-    }
-    case Action::debuff:
-    case Action::powerup: {
-        auto effect = call<Ptr>(find_decl, status_type, key, 1);
-        auto statuses = call<Ptr>(method(player, 0x1168), player);
-        if (!effect || !statuses) return Result::retry;
-        if (auto active = call<Ptr>(find_status, statuses, effect))
-            if (call<bool>(method(active, 0x100), active)) return Result::retry;
-        if (action.kind == Action::debuff) {
-            if (action.key == "statuseffect/archipelago/rusty_armor") {
-                if (rust) return Result::retry;
-                last_parry = field<int64_t>(player, 0x2f9b0 + 0x30);
-                rust = effect;
-            } else {
-                if (jam) return Result::retry;
-                jam = effect;
-            }
-        }
-        struct { unsigned char pad[0x20]{}; Ptr decl; } request{{}, effect};
-        call<void>(gain_status, &request, player);
-        return Result::applied;
-    }
-    case Action::boost:
-    case Action::enemy:
-        return spawn_reward(action);
-    case Action::surge:
-        return launch_surge(action.key);
-    case Action::tempo: {
-        if (Clock::now() < tempo_end) return Result::retry;
-        auto settings = call<Ptr>(speed_settings);
-        if (!settings) return Result::retry;
-        const float speed = field<float>(settings, 0x38);
-        constexpr float levels[]{.5f, .75f, 1.f, 1.5f, 2.f};
-        const auto next = std::ranges::find_if(levels, [speed](float level) { return level > speed; });
-        if (speed > 0 && next != std::end(levels)) tempo = *next / speed;
-        tempo_end = Clock::now() + std::chrono::seconds(8);
-        return Result::applied;
-    }
     case Action::block: {
         auto shell = field(player, 0x369e0);
         if (!shell) return Result::retry;
