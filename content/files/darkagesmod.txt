@@ -24,14 +24,18 @@ assets = {
         "string/archipelago/item"
         "string/archipelago/feed_title"
         "string/archipelago/feed_detail"
+        "string/archipelago/progress"
         "uiWidget/ui/archipelago/feed"
         "notification2/archipelago/item"
+        "notification2/archipelago/progress"
         "logicEntity/archipelago/receipts"
         "logicLibrary/archipelago/receipts"
         "damage/damage/archipelago/return"
         "perks/perk/archipelago/charge"
         "perks/perk/archipelago/throw"
         "perks/perk/archipelago/saw"
+        "statusEffect/statuseffect/archipelago/shield_jam"
+        "statusEffect/statuseffect/archipelago/rusty_armor"
     }
     pickups {
         "automapProperties/archipelago/pickup"

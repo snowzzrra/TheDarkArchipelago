@@ -1,0 +1,11 @@
+{
+	inherit = "statuseffect/ai/hellknight_spike_slowdown";
+	edit = {
+		lifeTimeMS = {
+			defaultValue = 4000;
+		}
+		encumberData = {
+			jumpModifier = 1;
+		}
+	}
+}

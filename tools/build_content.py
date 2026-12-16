@@ -150,6 +150,22 @@ def edit_quest(text, quest, events):
     return edit(text, quest)
 
 
+def mastery_variants(mod, source, text):
+    quest, = re.findall(r'questId = "([^"]+)";', text)
+    threshold, = re.findall(r'\bthreshold = (\d+);', field(text, "questSteps"))
+    if 'inherit = "unlockable/weapons/base_weapon_mastery";' not in text or int(threshold) < 1:
+        raise ValueError(f"unexpected mastery requirements for {quest}")
+    for divisor in (2, 4):
+        count = (int(threshold) + divisor - 1) // divisor
+        variant = replace(text, f'"{quest}"', f'"ap{divisor}_{quest}"', 2)
+        variant = replace(variant, f"threshold = {threshold};", f"threshold = {count};")
+        asset = f"questdefs/archipelago/{source.stem}_{divisor}"
+        dest = mod / "decls" / (asset + ".decl")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(variant, encoding="utf-8", newline="\n")
+        yield asset
+
+
 def node(node_id, y, model, value):
     command = model == "ExecuteConsoleCommand"
     pin = {"EntityOnActivated": 1, "EntityOnPickUp": 2, "ExecuteConsoleCommand": 2}[model]
@@ -219,10 +235,12 @@ def assemble(extract, mod):
     library = (mod / "logicLibrary/archipelago/receipts.decl").read_text("utf-8")
     events = {name: key for key, name in re.findall(r'id = (\d+);\s+name = "([^"]+)";', library)}
     recipes = CONTENT / "recipes"
+    masteries = []
     for path in sorted(recipes.rglob("*.toml")):
         target = path.relative_to(recipes).with_suffix("")
         try:
             recipe = tomllib.loads(path.read_text("utf-8"))
+            mastery = "mastery" in recipe.get("quest", {})
             source = extract / recipe.pop("source", target)
             if not source.is_file():
                 raise ValueError(f"missing extracted resource: {source}")
@@ -243,8 +261,14 @@ def assemble(extract, mod):
                 raise ValueError("file supplied both as a recipe and as a complete asset")
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(text, encoding="utf-8", newline="\n")
+            if mastery:
+                masteries.extend(mastery_variants(mod, target, text))
         except (KeyError, TypeError, ValueError, OSError) as error:
             raise ValueError(f"{path.relative_to(recipes)}: {error}") from error
+    manifest = mod / "darkagesmod.txt"
+    shared = "    shared {\n"
+    assets = "".join(f'        "{name}"\n' for name in masteries)
+    manifest.write_text(replace(manifest.read_text("utf-8"), shared, shared + assets), encoding="utf-8", newline="\n")
 
 
 def build(extract, packager, output, gamedir=None, logo=None):

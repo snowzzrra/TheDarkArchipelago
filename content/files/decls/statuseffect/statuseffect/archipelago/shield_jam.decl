@@ -1,0 +1,8 @@
+{
+	inherit = "statuseffect/slayer/debuff/dampen_lockon";
+	edit = {
+		lifeTimeMS = {
+			defaultValue = 6000;
+		}
+	}
+}

@@ -1,0 +1,12 @@
+{
+	inherit = "archipelago/item";
+	edit = {
+		model = {
+			object = {
+				header = "archipelago/item";
+				body = "archipelago/progress";
+			}
+		}
+		zone = "NOTIFICATION_TOP_LEFT";
+	}
+}
