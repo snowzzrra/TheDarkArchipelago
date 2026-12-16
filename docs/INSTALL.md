@@ -32,11 +32,14 @@ On Linux, also set the game's Steam launch options to `WINEDLLOVERRIDES="winmm=n
 
 If you start the game first, connect the client and reopen **Campaign** when
 Maykr confirms the connection. Restart the game to switch rooms.
+Only one client can link to Maykr. Close the other client and reconnect if needed.
 
 Maykr hides regular campaign slots. It uses one dedicated save per Steam account
 and recognizes existing Archipelago saves for their original rooms. If another
 room occupies the dedicated slot, Maykr protects it. Deleting a save in the game
 is permanent. Your Archipelago progress cannot restore the game save.
+Back up the save and `%LOCALAPPDATA%\TheDarkArchipelago\campaigns` together.
+If Maykr reports a missing `campaign.json`, restore the matching history before playing.
 
 ## Uninstall
 

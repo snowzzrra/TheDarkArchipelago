@@ -53,18 +53,11 @@ Each room keeps its state in
 `%LOCALAPPDATA%\TheDarkArchipelago\campaigns\<SteamID>\<seed>\<team>-<slot>\`.
 Checks made offline wait there and are sent on reconnect.
 
-After a server rollback, the room, slot, starting inventory and every shared
-receipt must agree. Maykr compares the item, source player, location and flags
-at each index. It keeps the full local history, delivery steps and pending credits.
-The server count limits which receipts can advance. A matching receipt at an
-existing index keeps its delivery state and produces no new item notice.
-
-MultiServer sorts each batch of checks by recipient and item. Maykr sends missing
-local checks one at a time in receipt order, waiting for each matching index.
-If the next item comes from another player, only checks known to send items to
-other players can go out while Maykr waits. A fresh room from the same seed ZIP
-can start with just the starting inventory. A different receipt at a shared
-index or a missing starting item stops the session.
+Maykr saves checks in play order and waits for each confirmation before sending
+the next one. After a rollback it matches receipts by source player, location,
+item and flags. Local indices keep delivery steps and wallet credits attached
+to the same receipts even when MultiServer changes their order. Only confirmed
+receipts advance. A conflicting location or missing starting item stops the session.
 
 ### How a check works in the game
 
@@ -79,9 +72,9 @@ radius of 0.80 m against the player's feet and view height. The game decides
 whether to accept the pickup. Noclip skips this contact check. Each Archipelago
 pickup uses the small gold sound.
 
-Maykr reads the Shrine balance before and after a successful purchase. Only a
-debit matching the catalog price earns a check. A server check alone cannot pay
-for a local upgrade. Maykr scouts placements without creating hints.
+Maykr saves the Shrine step and balance before payment. After an interruption,
+it checks the native step and settled balance before resuming deposits.
+Only a debit matching the catalog price earns a check.
 
 The content build derives Half and Quarter from each main mastery quest's
 `threshold`, rounding up. Maykr unlocks the variant selected by
@@ -91,6 +84,8 @@ select Original. All variants share the same check and skin.
 The campaign tracks each received item by index and saves each step of a delivery.
 After loading a checkpoint, Maykr checks for missing permanent unlocks. It skips
 consumables, temporary effects, traps and wallet credits during that check.
+Traps check their conditions before saving an intent. Each member of a
+formation has its own delivery step.
 Maykr saves the expected balance before a deposit, subtracts confirmed purchases
 and waits for the native stat queue to clear. Only the missing part of that receipt
 can be credited again. A pending deposit holds other deposits to that wallet.
