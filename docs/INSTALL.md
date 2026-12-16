@@ -22,19 +22,21 @@ On Linux, also set the game's Steam launch options to `WINEDLLOVERRIDES="winmm=n
 
 ## Play
 
-1. Open the Archipelago Launcher and choose **DOOM The Dark Ages Client**.
-2. Enter the server address and click **Connect**.
-3. Follow the prompts for your room password (if needed) and slot name.
-4. Once connected, type `/launch` in chat to start the game through Steam.
-   Leave the client open for chat and hints.
-5. Choose **New Game** in an empty campaign slot. Maykr links it to your room
-   automatically. Choose any difficulty and adjust the modifiers you like.
-6. On later visits, connect to the same room and choose **Continue** on that save.
+1. In the Archipelago Launcher, open **DOOM The Dark Ages Client**. Connect to your
+   server and enter your slot name and room password if prompted.
+2. Start the game in Steam. You can also type `/launch` in the client.
+   Keep the client open for chat and hints.
+3. Open **Campaign**. Select the Archipelago slot and choose your difficulty.
+   Maykr links the save to your room automatically. Use **Continue** or
+   **Chapter Select** on the same slot when you return.
 
-Keep a separate save for each active room and leave your regular campaigns alone.
-Deleting a save in the game frees that slot for **New Game** in any room.
-Maykr keeps each room's Archipelago progress separately. It cannot restore a
-deleted game save.
+If you start the game first, connect the client and reopen **Campaign** when
+Maykr confirms the connection. Restart the game to switch rooms.
+
+Maykr hides regular campaign slots. It uses one dedicated save per Steam account
+and recognizes existing Archipelago saves for their original rooms. If another
+room occupies the dedicated slot, Maykr protects it. Deleting a save in the game
+is permanent. Your Archipelago progress cannot restore the game save.
 
 ## Uninstall
 
@@ -54,5 +56,5 @@ If the game never connects, check `%LOCALAPPDATA%\TheDarkArchipelago\maykr.log`
 in your Windows or Proton profile. Look for `Connected. Campaign history verified.`
 If the log is missing, check the location of `winmm.dll` and the launch option on Linux.
 When [reporting a problem](https://github.com/snowzzrra/TheDarkArchipelago/issues/new/choose),
-include the relevant lines from `maykr.log` and `modloader_log.txt`. Keep `connection.json`
-private because it can contain your room password.
+include the relevant lines from `maykr.log` and `modloader_log.txt`. Keep files in
+`TheDarkArchipelago` private.

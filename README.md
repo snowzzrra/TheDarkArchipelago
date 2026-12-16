@@ -28,14 +28,14 @@ DOOM: The Dark Ages Archipelago release.
    into the game folder.
    Run `Apply Mods.cmd` and wait for the 3D pickup check to finish.
 3. Open **DOOM The Dark Ages Client** from the Archipelago Launcher. Connect to your
-   slot and type `/launch` in chat to start the game through Steam.
+   slot, start the game in Steam and select the Archipelago save under **Campaign**.
 
 Follow [Install and connect](docs/INSTALL.md) for the complete Windows or Linux/Proton
 instructions. Leave the client open for chat and hints.
 
 ## Choose your game
 
-Set chapter order, starting chapters and DeathLink in your player YAML before
+Set chapters, starting equipment, the shop, traps and DeathLink in your player YAML before
 generating the room. The [Options Creator](https://archipelago.gg/games) shows every
 option with its description.
 
@@ -48,16 +48,35 @@ currencies and DeathLink.
 |---|---|---|---|
 | Logic Difficulty | Standard | Set the equipment expected for Hebeth. | Expert, Standard, Relaxed |
 | Chapter Order | Random Order | Choose how you unlock chapters. | Linear; Chapter Access; Random Order |
-| Chapter Count | All | Choose how many chapters you play. The last one is your goal. | 2–all |
+| Chapter Count | All | Choose how many chapters you play, including the goal and a Shrine chapter. | 2–all |
+| Chapter Pool | All | Choose which chapters can be included. The goal is always included. | List of chapters |
+| Required Chapters | None | Always include these chapters, even if that raises Chapter Count. | List of chapters |
+| Route Balance | Off | In Random Order, space out vehicle and long chapters. | Off; On |
 | Starting Chapters | 1 | Choose how many chapters are open at the start with Chapter Access. | 1–3 |
 | Goal Chapter as Item | Off | Unlock your goal chapter by finding its Access item. | Off; On |
-| Trap Percentage | 10 | Replace a share of extra rewards with traps. | 0–100 |
-| Enabled Traps | All | Choose enemy spawns and ammo drains. | List of traps |
-| Trap Weights | Equal | Adjust how often each enabled trap appears. | 0–10000 per trap |
+| Starting Weapon Class | Random | Start with the first weapon of this class. The BFC is never picked. | Random; Shotgun; Railspike; Plasma Rifle; Skullcrusher; Launcher; Reanimator |
+| Starting Melee | Random | Choose your starting melee weapon. | Random; Power Gauntlet; Flail; Dreadmace |
+| First Build | Off | Favor an upgrade for your starting weapon or melee in early checks. | Off; On |
+| Split Shield Saw Capabilities | Off | Shuffle Shield Block, Shield Parry and Shield Throw Damage as separate items. | Off; On |
+| Early Shield Block | Off | With split shield abilities, favor Shield Block in early checks. | Off; On |
+| Add Secret Keys to Pool | Off | Shuffle Secret Keys and turn their pickups into checks. | Off; On |
+| Currency Distribution | Concentrated | Split currency into fewer large packs or more small ones. | Concentrated; Balanced; Scattered |
+| Useful Shrine Rewards | 0 | Reserve a share of Shrine purchases for useful or progression items. | 0–100 |
+| Useful Mastery Rewards | 0 | Reserve a share of Mastery Challenges for useful or progression items. | 0–100 |
+| Mastery Requirements | Original | Set how many repetitions a Weapon Mastery Challenge needs. | Original; Half; Quarter |
+| Mastery Progression | On | Allow progression items on Weapon Mastery Challenges. | Off; On |
+| Mission Challenge Progression | On | Allow progression items on Mission Challenges. | Off; On |
+| Resource Profile | Balanced | Lean favors small refills. Generous favors large refills, power-ups and extra lives. | Lean; Balanced; Generous |
 | Filler Weights | Mixed | Adjust how often each consumable appears. | 0–10000 per item |
+| Trap Percentage | 10 | Replace a share of extra rewards with traps. | 0–100 |
+| Trap Safety | On | Hold traps until you are in combat on stable ground, outside boss fights. | Off; On |
+| Enabled Traps | All | Choose which traps can appear. | List of traps |
+| Trap Weights | Equal | Adjust how often each enabled trap appears. | 0–10000 per trap |
 | DeathLink | Off | Share deaths with other DeathLink players on regular difficulties. | Off, On |
 | DeathLink Mode | Soft | Soft lets a life sigil save you from a DeathLink. Hardcore does not. | Soft; Hardcore |
 | Start Inventory | none | Start with items deducted from the pool. | per-item values |
+
+In the client, `/deaths_before_sending 3` sends one DeathLink every three deaths.
 
 ## 3. Installation
 

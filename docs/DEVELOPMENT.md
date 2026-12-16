@@ -31,15 +31,23 @@ Atlan Resource Extractor, pointing `input_folder` to your game install and
 
 1. The APWorld generates the room and sends the game its options through slot data.
 2. The client uses Archipelago's text interface and connects with the `TextOnly` tag.
-   After the server accepts the slot, it writes a five-minute request to
-   `%LOCALAPPDATA%\TheDarkArchipelago\connection.json`. The `/launch` command refreshes
-   the request and starts the game through Steam. The client stays open for chat and hints.
+   Once authenticated, it listens on a random port on `127.0.0.1`.
+   The private `%LOCALAPPDATA%\TheDarkArchipelago\client.json` in the Windows or
+   Proton profile holds the port and a session key. Maykr authenticates with
+   HMAC-SHA256 over a fresh challenge and the port. The client signs its reply
+   and sends the server, slot and password over that socket. Keep the client
+   open for chat and hints. The optional `/launch` command opens Steam.
 3. The mod marks pickups, Shrine steps, mastery challenges and chapter exits.
    Maykr verifies the payment for each Shrine step and the completion quest for each exit.
 4. The `winmm.dll` proxy forwards multimedia calls for the launcher, Steam and the game.
-   Only the game consumes the request. Maykr checks the build and requires one match
-   for each signature before installing hooks. It registers the commands, connects with
+   Maykr checks the game build and requires one match
+   for each signature before installing hooks. It waits for the local client, connects with
    apclientpp, sends checks and gives received items in the game.
+
+The Campaign menu builds one button from the room's reserved slot or an empty
+`AUTOSAVE0`. The game copies the name into the button. Maykr restores the menu
+model after the list is built. New Game checks the slot again before reserving it.
+Only the bound room can use Continue or Chapter Select. The game owns the native save.
 
 Each room keeps its state in
 `%LOCALAPPDATA%\TheDarkArchipelago\campaigns\<SteamID>\<seed>\<team>-<slot>\`.
@@ -75,6 +83,11 @@ Maykr reads the Shrine balance before and after a successful purchase. Only a
 debit matching the catalog price earns a check. A server check alone cannot pay
 for a local upgrade. Maykr scouts placements without creating hints.
 
+The content build derives Half and Quarter from each main mastery quest's
+`threshold`, rounding up. Maykr unlocks the variant selected by
+`mastery_requirements` and the original counter quests. Missing values
+select Original. All variants share the same check and skin.
+
 The campaign tracks each received item by index and saves each step of a delivery.
 After loading a checkpoint, Maykr checks for missing permanent unlocks. It skips
 consumables, temporary effects, traps and wallet credits during that check.
@@ -86,9 +99,10 @@ Use `noclip`, `killai` and `notarget` only in a disposable test campaign.
 `tda_recover <index> applied` and `tda_recover <index> retry` override recovery
 for testing. A retry can repeat an effect if the game already applied it.
 
-The HUD binds the two lines of a small notification to the item and its source
-or recipient. It uses the quest header style and color at the top center.
-Only new receipts outside the starting inventory trigger a notice.
+The feed and counters share the quest header style. Maykr groups filler
+notices by consecutive receipt indices. The client stores the DeathLink
+interval in `deathlink.json` beside `client.json`. Maykr reads it once a
+second while connected to a DeathLink room and saves the count per campaign.
 
 The world sends both options as booleans in slot data. With
 `split_shield_saw_capabilities` off, the starting inventory includes the shield's
@@ -129,7 +143,7 @@ exits without writing files.
 |---|---|
 | `maykr/src/` | Maykr Core: hooks, AP session, campaign state, catalog, config |
 | `maykr/bootstrap/` | The `winmm.dll` proxy that loads Maykr |
-| `maykr/tools/client.cpp` | `maykr-client`, the AP session without the game |
+| `maykr/tools/client.cpp` | `maykr-client`, the AP session without the game (use `--local` for the running client) |
 | `maykr/tools/stage_logo.cpp` | Installs and verifies the 3D pickup in Atlan's banks |
 | `maykr/tools/atlan_banks.cpp` | Resource and stream tables and the container mask |
 | `maykr/third_party/` | apclientpp, wswrap, websocketpp and MinHook |

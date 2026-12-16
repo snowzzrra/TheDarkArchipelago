@@ -14,8 +14,11 @@ if it has to wait for a reconnect. **Chapter Order** decides how chapters open.
   Find Access items to open the others. Barrier Core opens once you finish the
   other chapters, or with its own Access item if **Goal Chapter as Item** is on.
 
-With **Chapter Count** set to two, you play Hebeth and Barrier Core. Higher values
-include Village of Khalim. You can start with up to two chapters in this release.
+**Chapter Pool** lists eligible chapters by number or name. Hebeth (2) has the
+only Shrine and Barrier Core (3) is the goal. Both count toward **Chapter Count**.
+Use `chapter_pool: [2]` to skip Khalim or `required_chapters: [1]` to include
+it even at count two. **Route Balance** spaces out long and vehicle chapters
+in Random Order when possible.
 
 ## Logic Difficulty
 
@@ -61,21 +64,45 @@ Story keys always work locally.
 
 ## Item feed
 
-**Received** means the room sent you an item. An upgrade activates when its
-base equipment arrives. Each item appears once. **Sent** names the recipient
-of a confirmed check. Maykr checks interrupted deposits automatically when you
-resume the same campaign.
+Unlocks appear before fillers. Consecutive copies of the same filler share
+one line. You receive every copy. **Waiting for** names the missing item.
+When a weapon activates stored upgrades, its notice shows how many.
+**Sent** names the recipient of a confirmed check.
+
+The upper left shows your check total and, when active, deaths left before
+the next DeathLink. The counters appear briefly when they change.
 
 ## Extra rewards
 
-After reserving equipment and Shrine funds, the generator fills the remaining
-slots with health, armor, ammo, 10 Gold, Berserk or Speed Boost. Each ammo type
-has its own refill. Ammo Refill supplies the weapons you carry.
+The generator reserves equipment and Shrine funds first. Extra rewards include
+health, armor, individual ammo types and **Ammo Refill** for the weapons you carry.
+**Resource Profile** defaults to Balanced. Lean favors smaller refills and
+single ammo types. Generous favors large refills, power-ups and extra lives.
+**Filler Weights** overrides the profile for the items you list.
+
+- **10 Gold**, **Gold Pouch (25 Gold)** and **Gold Pouch (50 Gold)** are filler.
+  **Royal Treasury (100 Gold)** is useful. Spend any of them at the Shrine.
+- **Adaptive Ammo Cache** refills the ammo type with the lowest percentage left
+  among weapons you own. **Life Sigil Reserve** adds one extra life.
+- **Melee Charge** restores one charge to your equipped Power Gauntlet, Flail or
+  Dreadmace. **Shield Charge Boost** adds a boost to your next charge.
+- **Berserk**, **Speed Boost**, **Onslaught**, **Sentinel's Blessing** and **Overdrive**
+  show **READY** outside combat. Up to three waiting power-ups activate per fight.
+  Further rewards wait for the next fight.
 
 **Trap Percentage** replaces 10% of those slots by default, rounded down.
-**Imp Trap** and **Soldier Trap** spawn one enemy near a spot you just crossed.
-**Ammo Drain Trap** takes some regular ammo. **BFC Drain Trap** takes one BFC
-charge. Traps wait until you control the Slayer.
+**Trap Safety** defaults on. Traps wait for combat on stable ground outside boss
+fights. With safety off, you still need control of the Slayer.
+
+- **Imp Trap**, **Soldier Trap**, **Lost Soul Delivery Trap**, **Revenant Trap** and
+  **Hell Knight Trap** spawn one enemy. **Shielded Reinforcements Trap** brings
+  five shield soldiers in a line.
+- **Hell Surge Trap** sends three green fireballs you can parry. **Hell's Tempo Trap**
+  speeds up enemy projectiles by one difficulty step for up to eight seconds.
+- **Shield Jam Trap** weakens Shield Charge lock-on for six seconds.
+  **Rusty Armor Trap** slows movement for four seconds. Parry to clear it early.
+- **Ammo Drain Trap** leaves a reserve of regular ammo. **BFC Drain Trap** takes
+  one BFC charge. Traps never spend Shrine currency.
 
 Use `enabled_traps: []` to disable traps. Each enabled trap starts with weight 1.
 A weight of zero excludes that reward. The following example doubles the Imp
@@ -84,6 +111,7 @@ weight and excludes BFC Ammo from the extra rewards.
 ```yaml
 'DOOM: The Dark Ages':
   trap_percentage: 10
+  trap_safety: true
   enabled_traps: [Imp Trap, Soldier Trap, Ammo Drain Trap]
   trap_weights: {Imp Trap: 2}
   filler_weights: {BFC Ammo: 0}
@@ -93,8 +121,15 @@ weight and excludes BFC Ammo from the extra rewards.
 
 Gold, rubies and wraithstones are items. You receive them from the room and spend
 them at the Sentinel Shrine as usual. A tier with two upgrades is a single purchase.
+**Currency Distribution** sets pack sizes. Concentrated uses the fewest checks.
+Balanced and Scattered split more packs. All three cover every purchase.
 
-Check the purchase description or challenge title to see the item and its recipient.
+**Useful Shrine Rewards** and **Useful Mastery Rewards** reserve a percentage
+of checks for useful or progression items, rounded up. Turn off **Mastery
+Progression** or **Mission Challenge Progression** to keep progression items
+out of those challenges. Mission Challenges start in chapter 4.
+
+Check the Shrine description or the Mastery Challenge details for the item and recipient.
 Both options in a tier send the same item. Traps appear as **Mystery Item**.
 
 Each purchase sends its item to the room when you pay. The upgrade
@@ -104,19 +139,24 @@ increase your balance. You can pass the Shrine without buying anything.
 
 ## Weapons and the shield
 
-You start with the shield, the first weapon of a random class and a random melee weapon.
-Every other weapon is an item.
+**Starting Weapon Class** and **Starting Melee** default to Random. You start
+with the shield, the first weapon in that class and the selected melee weapon.
+The BFC stays in the pool. **First Build** favors an upgrade for a starting
+weapon in the first reachable checks across the room. With split shield
+abilities, **Early Shield Block** does the same for Block.
 
 You can always throw the shield at switches, break through barriers and use Recall Jump.
 With **Split Shield Saw Capabilities** off (the default), your shield can block, parry
 and deal throw damage from the start. Turn it on to shuffle **Shield Block**,
-**Shield Parry** and **Shield Throw Damage** into the pool. Parry needs Block.
+**Shield Parry** and **Shield Throw Damage** into the pool. You can raise the
+shield and parry with Parry alone. Block absorbs damage from ordinary hits.
 
 **Shield Charge**, **Shield Saw** and **Shield Recall Slam** are separate items
 in both modes. Saw and Recall Slam need Throw Damage.
 
 A weapon's last upgrade is its Weapon Mastery item and unlocks the Weapon Mastery Challenge.
 Completing the challenge sends a check. You keep the golden skin.
+**Mastery Requirements** sets repetitions to Original, Half or Quarter, rounded up.
 
 For testing, enter `noclip` in the console during play. Enter it again to turn it off.
 
@@ -128,11 +168,17 @@ It stays off in Pandemonium, Ultra-Nightmare and the Atlan.
 - **Soft**: a life sigil saves you from a DeathLink, as it would from any death.
 - **Hardcore**: a DeathLink kills you even with a life sigil.
 
+Type `/deaths_before_sending 3` in the client to send one DeathLink every
+three local deaths. Choose 1–99 (default 1). Omit the number to check your
+setting. Changing it resets the count. Each campaign saves its own progress.
+Incoming DeathLinks skip the count.
+
 ## Items you receive offline
 
 If you lose the connection, keep playing. Maykr saves your checks and sends them
 when you reconnect. Items sent while the game was closed arrive when you return
-to the same room. The game shows what you found, received or sent to another player.
+to the same room. **Synced** shows checks sent and items received while away.
+Maykr checks interrupted deposits automatically when you resume the campaign.
 An upgrade can wait for its weapon. A randomized Secret Key waits for Village of Khalim.
 
 ## If the host restores an older save
