@@ -273,7 +273,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                     for (const auto& [id, scout] : placements) {
                         auto name = item_name(ap, catalog, scout);
                         auto player = display_name(ap.get_player_alias(scout.player));
-                        labels->emplace(id, catalog.prices.contains(id) ? "AP sends " + name + "\nTo " + player
+                        labels->emplace(id, catalog.prices.contains(id) ? "AP sends " + name + " to " + player
                                                                        : name + " (" + player + ")");
                     }
                     scouts = labels;
