@@ -163,6 +163,8 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     auto new_game_match = text.find("newGame", "48 8B 97 48 01 00 00 45 33 C9 44 8B C6 48 8B C8 48 8B 92 80 00 00 00 E8 ?? ?? ?? ?? 48 8B 44 24 20");
     auto continue_game = text.find("continue", "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 84 C0 75 06 48 83 C4 20 5B C3 E8 ?? ?? ?? ?? 8B 93 48 01 00 00 48 8B C8 E8");
     continue_slot = text.find("continueSlot", "40 56 48 83 EC 20 48 8B F1 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 84 C0 75 06 48 83 C4 20 5E C3 48 89 5C 24 30 E8 ?? ?? ?? ?? 4C 8B 86 48 01 00 00 48 8D 54 24 40 48 8B C8 E8");
+    chapter_tile = text.find("chapterTile", "40 55 41 57 48 8D AC 24 88 3F FF FF B8 78 C1 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 50 C0 00 00");
+    chapter_details = text.find("chapterDetails", "40 55 57 48 8D AC 24 98 3F FF FF B8 68 C1 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 40 C0 00 00");
     chapter_button = text.find("chapterButton", "4C 8B DC 55 56 49 8D AB 88 FB FF FF 48 81 EC 68 05 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 20 04 00 00");
     end_button = text.find("endButton", "40 53 55 56 57 41 55 41 57 48 81 EC 28 03 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 10 03 00 00 8B BC 24 80 03 00 00");
     map_change = text.find("mapChange", "40 55 56 57 48 8D AC 24 70 EA FF FF B8 90 16 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05");
@@ -206,15 +208,24 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     auto credit_match = text.find("credit", "48 89 4C 24 58 48 8D 54 24 50 49 8B CF 48 89 44 24 50 E8 ?? ?? ?? ?? 49 8B 44 24 08 FF C5");
     quest_system = text.find("quests", "48 83 EC 28 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 75 05 48 83 C4 28 C3 48 05 10 1A 00 00 48 83 C4 28 C3");
     unlock = text.find("unlock", "48 89 5C 24 18 56 48 83 EC 20 48 8B D9 0F B6 F2 8B 49 10 83 F9 04 0F 84 ?? ?? ?? ?? 48 89 7C 24 38 33 FF 83 F9 01 7F ?? 8B 43 14");
+    auto sigils = text.find("sigilLimit", "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 7E 83 B8 EC 14 00 00 04 75 75 E8 ?? ?? ?? ??");
+    active_perk = text.find("activePerk", "4C 8B C2 48 85 D2 74 2B 48 63 51 78 33 C0 85 D2 7E 21 48 8B 49 70");
     auto life_item_match = text.find("life", "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 83 78 08 00 7E ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? 33 C0");
     add_life = text.find("addLife", "48 89 5C 24 10 48 89 6C 24 18 56 48 83 EC 20 48 8B 41 38 48 8B D9 41 0F B6 E8 8B F2 48 8B 08 48 8B 01 FF 90 C0 04 00 00");
     can_revive = text.find("canRevive", "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 20 48 8B 41 38 48 8B E9 45 0F B6 E0 4C 8B FA 4C 8B 30 49 8B CE 49 8B 06 FF 90 C0 04 00 00");
     pickup = text.find("pickup", "40 55 53 56 57 41 54 41 55 41 57 48 8D AC 24 30 FF FF FF 48 81 EC D0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 C8 00 00 00 48 8B 81 A8 00 00 00 4C 8B E2");
+    absorb_damage = text.find("absorbDamage", "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 B8 48 81 EC 48 01 00 00 0F 29 70 A8 0F 29 78 98 44 0F 29 40 88");
     charge_target = text.find("chargeTarget", "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 E0 BF FF FF B8 20 41 00 00 E8 ?? ?? ?? ?? 48 2B E0 0F 29 B4 24 10 41 00 00");
     auto ai_match = text.find("chargeAI", "48 8B CB E8 ?? ?? ?? ?? 84 C0 74 0D F6 86 B0 00 00 00 40 0F 85 ?? ?? ?? ?? F6 86 B0 00 00 00 04 0F 85 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ?? 84 C0");
     auto graph = text.find("logicDescriptors", "48 8B 05 ?? ?? ?? ?? 33 F6 83 78 08 01 0F 85 ?? ?? ?? ?? 80 7C 24 20 01 49 8B CF 75 07 E8 ?? ?? ?? ?? EB 05 E8 ?? ?? ?? ?? 4C 8B F8 48 85 C0");
     auto payout = text.find("purchase", "48 85 C0 74 1B 45 38 7E 58 4C 8D 80 B0 00 00 00 48 8B 57 08 49 8B 0E 41 0F 94 C1 E8 ?? ?? ?? ??");
     purchase = text.find("payStep", "40 55 57 41 56 48 8D AC 24 E0 FE FF FF 48 81 EC 20 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 00 01 00 00 48 8B F9 48 89 4C 24 38 48 8B 49 08 E8 ?? ?? ?? ?? 4C 8B F0");
+    armory_rows = text.find("armoryRows", "48 89 5C 24 20 55 57 41 54 41 55 41 57 48 8D AC 24 B0 F4 FF FF 48 81 EC 50 0C 00");
+    auto index = text.find("armoryIndex", "49 8B 57 28 4C 8D 4C 24 30 48 89 85 80 00 00 00 48 8D 8D 80 00 00 00 48 8B 05 ?? ?? ?? ?? FF D0 83 F8 FF 74 0C 4C 63 D0 4D 03 57");
+    upgrade_button = text.find("upgradeButton", "48 8B C4 57 48 81 EC 80 00 00 00 48 89 58 08 48 8D 50 A8 48 8B D9 48 89 68 F0");
+    upgrade_panel = text.find("upgradePanel", "48 8B C4 48 89 48 08 55 41 54 48 8D A8 08 FF FF FF 48 81 EC E8 01 00 00 48 89 70 E8");
+    auto panel = text.find("panelQuest", "48 8B 92 D0 01 00 00 48 8B C8 48 8B 12 E8 ?? ?? ?? ?? 48 89 45 90 48 8B F0 49 C7 C4");
+    auto strings = text.find("strings", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 10 C4 04 00", "idDeclString");
     auto payer = text.find("questPlayer", "48 8B 0F E8 ?? ?? ?? ?? 4C 8B F8 8B F3 41 39 9E A0 00 00 00 7E 50 48 8B FB 49 8B 4D 00");
     auto mode = text.find("difficulty", "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 4C 8B 15 ?? ?? ?? ?? 4C 8D 4C 24 38 44 8B 83 20 01 00 00");
     in_combat = text.find("playerInCombat", "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 50 48 8B 0D ?? ?? ?? ?? 33 FF 0F 29 74 24 40 0F 29 7C 24 30 48 63 A9 50 BA 2C 00");
@@ -229,6 +240,11 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
         if (!target) throw std::runtime_error("Invalid relative address. No hooks installed.");
         return target;
     };
+    armory_return = index + 32;
+    perk_index = field(relative(index + 30));
+    panel_return = panel + 18;
+    panel_quest = relative(panel_return);
+    string_type = relative(strings + 33);
     campaign_slots = first_slot - 0xfc;
     if (field<uint32_t>(campaign_slots) != 0x245c8948 ||
         field<uint32_t>(campaign_slots, 0xd0) != 0x30716348 ||
@@ -303,6 +319,9 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     purchase_return = payout + 32;
     reward_user = relative(purchase_return);
     life_item = relative(life_item_match + 22);
+    if (std::memcmp(sigils + 0x90, "\x48\x8b\x05", 3) || std::memcmp(sigils + 0x97, "\x8b\x40\x08", 3))
+        throw std::runtime_error("Unrecognized Life Sigil limit.");
+    sigil_setting = relative(sigils + 0x97);
 }
 
 bool Game::compile_graph(Ptr decls) const {
@@ -391,6 +410,55 @@ std::optional<bool> Game::purchased(const Price& price) const {
     return {};
 }
 
+namespace {
+Ptr widget_model(Ptr widget) {
+    auto handle = field(widget, 0x70);
+    return handle ? field(handle, 8) : nullptr;
+}
+}
+
+int Game::menu_chapter(Ptr widget, bool details) const {
+    auto model = widget_model(widget);
+    if (!model) return 0;
+    // the tile holds a map path and the details screen holds a mapInfo decl
+    auto value = field(model, details ? 0x1d0 : 0x710);
+    if (!value || !field(value)) return 0;
+    const auto path = details ? field<const char*>(field(value), 8) : field<const char*>(value);
+    return path && strnlen_s(path, 512) < 512 ? catalog.chapter(path) : 0;
+}
+
+bool Game::shop_view(Ptr widget, size_t offset) const {
+    auto model = widget_model(widget);
+    return model && field(model, offset) && *field(model, offset);
+}
+
+bool Game::unpaid_perk(Ptr perk) const {
+    if (!perk || !field(perk, 8)) return false;
+    const std::string_view name = field<const char*>(perk, 8);
+    auto found = catalog.weapon_purchases.find(name.substr(0, name.find('$')));
+    if (found == catalog.weapon_purchases.end()) return false;
+    return purchased(catalog.prices.at(found->second)) == false;
+}
+
+std::optional<bool> Game::upgrade_owned(Ptr quest) const {
+    if (!quest) return {};
+    auto found = catalog.upgrade_perks.find(string_at(quest + 0x90));
+    if (found == catalog.upgrade_perks.end()) return {};
+    auto system = quest_list();
+    auto actor = system ? call<Ptr>(quest_player, system) : nullptr;
+    if (!actor) return {};
+    auto perk = call<Ptr>(find_decl, perk_type, found->second.c_str(), 1);
+    if (!perk) return {};
+    return call<bool>(owns_perk, actor + 0x1dd0, perk);
+}
+
+std::optional<bool> Game::button_owned(Ptr widget) const {
+    auto child = widget_model(widget);
+    auto parent = child ? field(child, 0x190) : nullptr;
+    auto model = parent ? field(parent, 8) : nullptr;
+    return model ? upgrade_owned(field(model, 0x5b0)) : std::nullopt;
+}
+
 int Game::wallet(Ptr actor, const Price& price) const {
     if (!actor) return -1;
     Stat stat{};
@@ -425,8 +493,25 @@ void Game::prepare_key(Ptr prop) const {
     log_line("Secret Key pickup set to Archipelago.");
 }
 
-void Game::set_throw_damage(bool enabled) {
-    if (enabled == throw_enabled && (enabled || map == throw_map)) return;
+void Game::set_sigil_limit(int limit) {
+    auto setting = field(sigil_setting);
+    if (setting != active_sigil_setting) active_sigil_setting = nullptr;
+    if (!setting) return;
+    auto& current = field<int>(setting, 8);
+    if (active_sigil_setting && current != applied_sigils) active_sigil_setting = nullptr;
+    if (!limit || current <= 0) {
+        if (active_sigil_setting) current = saved_sigils;
+        active_sigil_setting = nullptr;
+        return;
+    }
+    if (!active_sigil_setting) saved_sigils = current;
+    active_sigil_setting = setting;
+    current = applied_sigils = limit;
+}
+
+void Game::configure_shield(bool slayer, bool block, bool enabled, bool slam) {
+    unguarded = slayer && !block ? field(player, 0x369e0) : nullptr;
+    if (enabled == throw_enabled && slam == slam_enabled && (map == throw_map || (enabled && slam))) return;
     auto ability = call<Ptr>(find_decl, throw_type, "ability_shieldthrow", 1);
     auto harmless = call<Ptr>(find_decl, damage_type, "damage/archipelago/return", 1);
     auto kill = call<Ptr>(find_decl, damage_type, "damage/shield/impact_insta_kill", 1);
@@ -440,11 +525,17 @@ void Game::set_throw_damage(bool enabled) {
     if ((fodder != kill && fodder != harmless) || (passthrough != trace && passthrough != harmless) ||
         (recall != trace && recall != harmless))
         throw std::runtime_error("Unrecognized Shield Throw damage fields.");
+    // the recall perk also drives traversal, which has its own range
+    auto& range = field<float>(ability, 0x720 + 0x48);
+    if ((range != 35.f && range != 0.f) || field<float>(ability, 0x720 + 0x50) != 60.f)
+        throw std::runtime_error("Unrecognized Recall Slam targeting.");
+    range = slam ? 35.f : 0.f;
+    slam_enabled = slam;
     fodder = enabled ? kill : harmless;
     passthrough = recall = enabled ? trace : harmless;
     throw_map = map;
     throw_enabled = enabled;
-    log_line(enabled ? "Shield Throw damage enabled." : "Shield Throw damage locked.");
+    log_line(std::format("Shield Throw damage={}, combat Recall Slam={}.", enabled, slam));
 }
 
 bool Game::targets_ai(Ptr target, Ptr actor) const {
@@ -660,8 +751,11 @@ bool Game::completed(const std::string& id) const {
 
 void Game::append_scout(Ptr text, const std::string& reward) const {
     if (!text || !field(text) || reward.empty()) return;
-    auto label = std::string(field<const char*>(text)) + " - " + reward;
-    call<Ptr>(intern, text, label.c_str());
+    set_label(text, std::string(field<const char*>(text)) + " - " + reward);
+}
+
+void Game::set_label(Ptr text, const std::string& label) const {
+    if (text && !label.empty()) call<Ptr>(intern, text, label.c_str());
 }
 
 void Game::test_command(std::string_view name) {
@@ -709,51 +803,78 @@ void Game::notify(const std::string& message) {
     visible_until = Clock::now() + std::chrono::seconds(8);
 }
 
-void Game::show(const char* name) {
-    auto decl = call<Ptr>(find_decl, notification_type, name, 1);
-    auto menu = call<Ptr>(notification_menu);
-    if (!decl || !menu) {
-        log_line("HUD notification unavailable. Check Apply Mods.");
-        return;
+void Game::shop_labels(std::shared_ptr<const Runtime::Scouts> labels) {
+    std::scoped_lock guard(previews);
+    if (labels == current_labels) return;
+    // re-resolve each table because changing maps can reload the strings
+    for (const auto& [key, id] : catalog.scout_strings) {
+        if (!catalog.prices.contains(id)) continue;
+        auto decl = call<Ptr>(find_decl, string_type, key.c_str(), 1);
+        if (!decl || !field(decl, 8) || !field(decl, 0x98)) continue;
+        const std::string_view path = field<const char*>(decl, 8);
+        if (path.substr(0, path.find('$')) != key) continue;
+        const auto languages = field<int>(decl, 0x88);
+        if (languages < 1 || languages > 64) continue;
+        const auto* label = labels && labels->contains(id) ? &labels->at(id) : nullptr;
+        auto& saved = descriptions[key];
+        size_t index = 0;
+        for (int i = 0; i < languages; ++i) {
+            auto lines = field(decl, 0x98) + i * 0x18;
+            const int count = field<int>(lines, 8);
+            if (!field(lines) || count < 1 || count > 32) continue;
+            for (int j = 0; j < count; ++j, ++index) {
+                std::atomic_ref value(field(field(lines), j * sizeof(Ptr)));
+                if (index == saved.size()) saved.emplace_back(value.load(), nullptr);
+                auto& [original, replacement] = saved[index];
+                if (replacement && value.load() != replacement) original = value.load();
+                if (label) {
+                    call<void>(intern, &replacement, j == 0 ? label->c_str() : "");
+                    value.store(replacement);
+                } else if (replacement) {
+                    value.compare_exchange_strong(replacement, original);
+                }
+            }
+        }
     }
-    call<void>(show_notification, menu, decl, decl + 0x88);
+    if (!labels) descriptions.clear();
+    else log_line(std::format("Shrine preview: {} descriptions.", descriptions.size()));
+    current_labels = std::move(labels);
+}
+
+bool Game::set_hud_text(const char* name, const std::string& value) const {
+    auto decl = call<Ptr>(find_decl, string_type, name, 1);
+    if (!decl || field<int>(decl, 0x88) != 1) return false;
+    auto values = field(decl, 0x98);
+    if (!values || field<int>(values, 8) != 1 || !field(values)) return false;
+    Ptr text = nullptr;
+    call<void>(intern, &text, value.c_str());
+    std::atomic_ref(field(field(values))).store(text);
+    return true;
 }
 
 void Game::announce(const Notice& message) {
     const auto title = message.heading();
     log_line("Item feed: " + title + " / " + message.detail);
-    {
-        std::scoped_lock guard(display);
-        feed_title = title;
-        feed_detail = message.detail;
+    auto decl = call<Ptr>(find_decl, notification_type, "archipelago/item", 1);
+    auto menu = call<Ptr>(notification_menu);
+    if (!decl || !menu || !set_hud_text("archipelago/feed_title", title) ||
+        !set_hud_text("archipelago/feed_detail", message.detail)) {
+        log_line("HUD text unavailable. Check Apply Mods.");
+        notify(title + (message.detail.empty() ? "" : "  " + message.detail));
+        return;
     }
-    show("archipelago/item");
+    call<void>(show_notification, menu, decl, decl + 0x88);
 }
 
 void Game::counters(const std::string& text) {
-    {
-        std::scoped_lock guard(display);
-        progress_text = text;
-    }
-    show("archipelago/progress");
-}
-
-bool Game::feed_text(const char* path, Ptr result) {
-    if (!result || std::strncmp(path, "archipelago/", 12)) return false;
     std::scoped_lock guard(display);
-    const auto* line = !std::strcmp(path, "archipelago/feed_title") ? &feed_title :
-                       !std::strcmp(path, "archipelago/progress") ? &progress_text :
-                       !std::strcmp(path, "archipelago/feed_detail") ? &feed_detail : nullptr;
-    if (!line || line->empty()) return false;
-    call<Ptr>(intern, result, line->c_str());
-    return true;
+    progress_text = text;
+    progress_until = Clock::now() + std::chrono::milliseconds(2450);
 }
 
 void Game::clear_notification() {
     std::scoped_lock guard(display);
     last_notice.clear();
-    feed_title.clear();
-    feed_detail.clear();
     progress_text.clear();
     banner.clear();
     visible_until = {};
@@ -763,8 +884,13 @@ void Game::paint(Ptr canvas) {
     std::unique_lock guard(display, std::try_to_lock);
     if (!guard || !canvas) return;
     const auto now = Clock::now();
-    if (banner.empty() || now >= visible_until) return;
     constexpr float shadow[]{0.f, 0.f, 0.f, 1.f};
+    if (hud_active && now < progress_until && !progress_text.empty()) {
+        constexpr float gold[]{1.f, .89f, .59f, 1.f};
+        call<void>(draw_string, canvas, 65.f, 241.f, progress_text.c_str(), shadow, true, 1.f);
+        call<void>(draw_string, canvas, 64.f, 240.f, progress_text.c_str(), gold, true, 1.f);
+    }
+    if (banner.empty() || now >= visible_until) return;
     constexpr float color[]{0.65f, 1.f, 0.86f, 1.f};
     float y = 136.f;
     for (size_t pos = 0; pos < banner.size(); y += 32.f) {
@@ -785,7 +911,9 @@ bool Game::restore(const Action& action) {
     if (action.kind == Action::perk || action.kind == Action::activate) {
         auto decl = call<Ptr>(find_decl, perk_type, action.key.c_str(), 1);
         if (!decl) return false;
-        if (call<bool>(owns_perk, player + 0x1dd0, decl)) return true;
+        const bool passive = action.key.starts_with("perk/slayer/essence/") ||
+                             action.key.starts_with("perk/player/abilities/");
+        if (call<bool>(passive ? active_perk : owns_perk, player + 0x1dd0, decl)) return true;
     }
     return apply(action) == Result::applied;
 }
@@ -835,7 +963,7 @@ Result Game::attempt(const Action& action, const Intent& persist) {
             if (count <= action.reserve) return Result::applied;
             amount = std::max(amount, action.reserve - count);
         }
-        persist();
+        if (!persist()) return Result::saving;
         call<bool>(give, player, key, std::to_string(amount).c_str());
         return Result::applied;
     }
@@ -848,7 +976,7 @@ Result Game::attempt(const Action& action, const Intent& persist) {
             if (call<bool>(method(active, 0x100), active)) return Result::retry;
         const bool armor = action.key == "statuseffect/archipelago/rusty_armor";
         if (action.kind == Action::debuff && (armor ? rust : jam)) return Result::retry;
-        persist();
+        if (!persist()) return Result::saving;
         if (action.kind == Action::debuff) {
             if (armor) {
                 last_parry = field<int64_t>(player, 0x2f9b0 + 0x30);
@@ -874,7 +1002,7 @@ Result Game::attempt(const Action& action, const Intent& persist) {
         constexpr float levels[]{.5f, .75f, 1.f, 1.5f, 2.f};
         const auto next = std::ranges::find_if(levels, [speed](float level) { return level > speed; });
         if (speed <= 0 || next == std::end(levels)) return Result::retry;
-        persist();
+        if (!persist()) return Result::saving;
         tempo = *next / speed;
         tempo_end = Clock::now() + std::chrono::seconds(8);
         return Result::applied;
@@ -904,9 +1032,9 @@ Result Game::apply(const Action& action) {
     case Action::block: {
         auto shell = field(player, 0x369e0);
         if (!shell) return Result::retry;
-        auto& angle = field<float>(shell, 0x8d4);
-        if (angle != 1.f && angle != 360.f) return Result::retry;
-        angle = 360.f;
+        auto& radius = field<float>(shell, 0x944);
+        if (radius != 0.f && radius != 1.75f) return Result::retry;
+        radius = 1.75f;
         return Result::applied;
     }
     case Action::perk:
@@ -916,8 +1044,12 @@ Result Game::apply(const Action& action) {
         auto perks = player + 0x1dd0;
         if (!call<bool>(owns_perk, perks, decl)) call<void>(add_perk, perks, decl, false, false, false, false);
         if (!call<bool>(owns_perk, perks, decl)) return Result::uncertain;
-        if (action.kind == Action::activate)
+        if (action.kind == Action::activate && !call<bool>(active_perk, perks, decl))
             call<void>(activate_perk, perks, decl, true, false, false, false, true);
+        if (action.key.starts_with("perk/slayer/essence/")) {
+            if (!call<bool>(active_perk, perks, decl)) return Result::retry;
+            log_line("Active capacity: " + action.key);
+        }
         return Result::applied;
     }
     case Action::currency: {

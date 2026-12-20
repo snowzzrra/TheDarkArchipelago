@@ -1,6 +1,7 @@
 #include "maykr.h"
 #include "wswrap.hpp"
 
+#include <algorithm>
 #include <ctime>
 #include <iostream>
 #include <stdexcept>
@@ -10,7 +11,7 @@ using namespace maykr;
 using wswrap::WS;
 
 const Room room{"A", "Atlan", 0, 1, {
-    {"world_version", "0.1.0"}, {"campaign", "campaign/main"}, {"chapter_order", "chapter_access"},
+    {"world_version", "0.1.0"}, {"mission_complete_checks", true}, {"campaign", "campaign/main"}, {"chapter_order", "chapter_access"},
     {"chapters", {1, 2, 3}}, {"starting_chapters", {2}}, {"goal_chapter_as_item", false},
     {"loadout", {51000001, 51000021, 51000031}}, {"death_link", false}, {"death_link_mode", "soft"}
 }};
@@ -240,7 +241,7 @@ void delivery(const fs::path& path, const fs::path& profile) {
             const auto& upgrade = r.catalog.items.at(51000111);
             const auto& notice = r.campaign->notices.back();
             require(notice.kind == Notice::received && notice.title == upgrade.name &&
-                    notice.detail == r.catalog.location_names.at(51101004) && !r.campaign->owns(upgrade.name),
+                    notice.detail.empty() && !r.campaign->owns(upgrade.name),
                     "An upgrade needs one receipt even before its base item is available.");
             const auto before = r.campaign->notices.size();
             history.push_back({51000004, 107, 2});
@@ -599,17 +600,30 @@ void victory(const fs::path& path, const fs::path& profile) {
             require(socket.goals == 0, "Sent victory before verifying the room.");
             receive(socket, history);
         },
-        [&](Runtime&, WS& socket) { receive(socket, history); },
+        [](Runtime&, WS& socket) {
+            require(socket.checks == std::vector<Id>{51105002}, "Expected Hebeth first.");
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51105002]}])");
+        },
+        [](Runtime&, WS& socket) {
+            require(socket.checks == std::vector<Id>{51105002, 51105001}, "Expected Khalim second.");
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51105001]}])");
+        },
+        [](Runtime&, WS& socket) {
+            require(socket.checks == std::vector<Id>{51105002, 51105001, 51105003} && socket.goals == 0,
+                    "Barrier Core must be checked before GOAL.");
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51105003]}])");
+        },
         [&](Runtime& r, WS& socket) {
             require(socket.goals == 1, "Expected one GOAL after restart.");
             socket.disconnect();
             socket.connect();
-            login(r, socket);
+            login(r, socket, {51105001, 51105002, 51105003});
             receive(socket, history);
         },
         [](Runtime& r, WS& socket) {
             require(socket.goals == 2, "Expected one more GOAL after reconnect.");
-            require(r.campaign->notices.empty(), "Reconnect repeated the victory banner.");
+            require(std::ranges::none_of(r.campaign->notices, [](const Notice& n) { return n.kind == Notice::victory; }),
+                    "Reconnect repeated the victory banner.");
         }
     });
 }

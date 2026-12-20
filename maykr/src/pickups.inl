@@ -76,7 +76,18 @@ void align_pickup(Ptr prop, Ptr origin, const Position& anchor) {
     }
 }
 
-void update_marker(Ptr map, const Game::Pickup& item, Ptr origin, Ptr change_state) {
+bool marker_spawn(Ptr map, int index, unsigned& spawn) {
+    __try {
+        const auto manager = map + 0x559920;
+        const int count = field<int>(manager, 0x18c8);
+        const auto data = field(manager, 0x18c0);
+        if (!data || index >= count || count > 16384) return false;
+        spawn = field<unsigned>(data + index * 0x448, 0x130) & 0xfffffff;
+        return true;
+    } __except(entity_fault(GetExceptionCode())) { return false; }
+}
+
+void update_marker(Ptr map, int i, const Game::Pickup& item, Ptr origin, Ptr change_state) {
     __try {
         const auto prop = current_prop(map, item);
         if (!prop) return;
@@ -85,26 +96,23 @@ void update_marker(Ptr map, const Game::Pickup& item, Ptr origin, Ptr change_sta
         const auto manager = map + 0x559920;
         const auto data = field(manager, 0x18c0);
         const int count = field<int>(manager, 0x18c8);
-        if (!data || count > 16384) return;
-        for (int i = 0; i < count; ++i) {
-            const auto node = data + i * 0x448;
-            if (field<uint64_t>(node, 8) != field<uint64_t>(def, 0x20)) continue;
-            const auto obj = node + 0x10;
-            if ((field(obj, 0x128) && field(obj, 0x128) != prop) ||
-                (field<unsigned>(obj, 0x120) & 0xfffffff) != (item.spawn & 0xfffffff)) continue;
-            if (field(manager, 0x18c0) != data || field<int>(manager, 0x18c8) != count) return;
-            const auto anchor = field<Position>(obj, 0x148);
-            const int state = field<int>(obj, 0x364);
-            auto question = field(decl, 0x168);
-            if (!question) question = field(obj, 0x58);
-            if (question && state >= 0 && state <= 2 && !field<unsigned char>(obj, 0x178)) {
-                field(obj, 0x58) = field(obj, 0x60) = question;
-                if (state != 2) call<void>(change_state, obj, 2);
-                field(obj, 0x68) = question;
-            }
-            if (current_prop(map, item) == prop) align_pickup(prop, origin, anchor);
-            return;
+        if (!data || i >= count || count > 16384) return;
+        const auto node = data + i * 0x448;
+        if (field<uint64_t>(node, 8) != field<uint64_t>(def, 0x20)) return;
+        const auto obj = node + 0x10;
+        if ((field(obj, 0x128) && field(obj, 0x128) != prop) ||
+            (field<unsigned>(obj, 0x120) & 0xfffffff) != (item.spawn & 0xfffffff)) return;
+        if (field(manager, 0x18c0) != data || field<int>(manager, 0x18c8) != count) return;
+        const auto anchor = field<Position>(obj, 0x148);
+        const int state = field<int>(obj, 0x364);
+        auto question = field(decl, 0x168);
+        if (!question) question = field(obj, 0x58);
+        if (question && state >= 0 && state <= 2 && !field<unsigned char>(obj, 0x178)) {
+            field(obj, 0x58) = field(obj, 0x60) = question;
+            if (state != 2) call<void>(change_state, obj, 2);
+            field(obj, 0x68) = question;
         }
+        if (current_prop(map, item) == prop) align_pickup(prop, origin, anchor);
     } __except(entity_fault(GetExceptionCode())) {}
 }
 
@@ -138,32 +146,60 @@ const Game::Pickup* Game::contact(const Frame& frame, const Campaign& campaign) 
     const auto& names = catalog.chapters.at(frame.chapter).pickups;
     if (names.empty()) return nullptr;
     auto available = [&](Id id) {
-        return campaign.locations.contains(id) && !campaign.progress.local.contains(id) && !campaign.reported.contains(id);
+        return campaign.locations.contains(campaign.check_id(id)) && !campaign.collected(id);
     };
     const auto now = Clock::now();
-    if (pickup_map != map || pickup_player != player || pickup_chapter != frame.chapter || now >= refresh_pickups) {
+    if (pickup_map != map || pickup_player != player || pickup_chapter != frame.chapter) {
         pickup_map = map;
         pickup_player = player;
         pickup_chapter = frame.chapter;
-        refresh_pickups = now + std::chrono::seconds(2);
         pickups.clear();
-        std::set<Id> seen;
-        for (unsigned slot = 0; slot < 0x3ffe; ++slot) {
+        entity_cursor = 0;
+        refresh_pickups = {};
+    }
+    if (now >= refresh_pickups) {
+        if (!entity_cursor) {
+            marker_cursor = 0;
+            scanning.clear();
+            seen_pickups.clear();
+            by_spawn.clear();
+        }
+        const auto stop = std::min(0x3ffeu, entity_cursor + 512);
+        while (entity_cursor < stop) {
+            const unsigned slot = entity_cursor++;
             unsigned spawn;
             const char* name;
             const auto prop = prop_at(map, slot, spawn, name);
             if (!prop || !names.contains(name)) continue;
             auto check = catalog.checks.find({frame.chapter, std::string("tda_check ") + name});
             if (check == catalog.checks.end() || !available(check->second)) continue;
-            if (!seen.insert(check->second).second) {
+            if (!seen_pickups.insert(check->second).second) {
                 pickups.clear();
+                entity_cursor = 0;
+                refresh_pickups = now + std::chrono::seconds(2);
                 return nullptr;
             }
             Position pos{};
-            if (body_position(prop, physics_origin, pos))
-                pickups.push_back({check->second, slot, spawn, name, pos.x, pos.y});
+            if (body_position(prop, physics_origin, pos)) {
+                by_spawn.emplace(spawn & 0xfffffff, scanning.size());
+                scanning.push_back({check->second, slot, spawn, name, pos.x, pos.y});
+            }
         }
-        for (const auto& item : pickups) update_marker(map, item, physics_origin, marker_state);
+        if (entity_cursor == 0x3ffe) {
+            for (int budget = 256; budget; --budget) {
+                unsigned spawn;
+                if (by_spawn.empty() || !marker_spawn(map, marker_cursor, spawn)) {
+                    pickups.swap(scanning);
+                    entity_cursor = 0;
+                    refresh_pickups = now + std::chrono::seconds(2);
+                    break;
+                }
+                auto match = by_spawn.find(spawn);
+                if (match != by_spawn.end())
+                    update_marker(map, marker_cursor, scanning[match->second], physics_origin, marker_state);
+                ++marker_cursor;
+            }
+        }
     }
     Position feet{}, view{};
     if (!player_body(player, entity_origin, feet, view)) return nullptr;

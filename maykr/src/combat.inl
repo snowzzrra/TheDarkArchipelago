@@ -132,7 +132,7 @@ Result Game::spawn_reward(const Action& action, const Intent& persist) {
     const auto decl = call<Ptr>(find_decl, entity_type, action.key.c_str(), 1);
     if (!decl || !field(decl, 0x108)) return Result::retry;
     if (action.kind == Action::boost) {
-        persist();
+        if (!persist()) return Result::saving;
         const auto prop = spawn(decl, {feet.x, feet.y, feet.z + .5f});
         if (!prop) return Result::retry;
         if (field(prop) == module_base() + 0x36bd3b8) call<bool>(pickup, prop, player, true);
@@ -158,7 +158,7 @@ Result Game::spawn_reward(const Action& action, const Intent& persist) {
     point.x += offset * formation->step_x;
     point.y += offset * formation->step_y;
     if (flying) point.z += 2.f;
-    persist();
+    if (!persist()) return Result::saving;
     if (!spawn(decl, point)) return Result::retry;
     if (action.member + 1 == action.formation_size) {
         formation.reset();
@@ -193,7 +193,7 @@ Result Game::launch_surge(const std::string& key, const Intent& persist) {
         origin = {pos.x - dx / distance, pos.y - dy / distance, eye.z};
     }
     if (!attacker) return Result::retry;
-    persist();
+    if (!persist()) return Result::saving;
     auto shot = spawn(field(decl, 0x320), {origin.x, origin.y, origin.z});
     if (!shot || field(shot) != module_base() + 0x396b160) return Result::uncertain;
     const float dx = eye.x - origin.x, dy = eye.y - origin.y, distance = std::hypot(dx, dy);

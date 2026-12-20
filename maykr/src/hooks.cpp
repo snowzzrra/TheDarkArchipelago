@@ -4,28 +4,68 @@
 #include <MinHook.h>
 #include <intrin.h>
 #include <algorithm>
+#include <condition_variable>
 #include <cstring>
 #include <format>
 #include <fstream>
 #include <optional>
 #include <thread>
+#include <utility>
 
 namespace maykr {
+namespace {
+struct FileQueue {
+    std::mutex mutex;
+    std::condition_variable ready;
+    std::deque<std::packaged_task<void()>> jobs;
+
+    void run() {
+        for (;;) {
+            std::unique_lock lock(mutex);
+            ready.wait(lock, [&] { return !jobs.empty(); });
+            auto job = std::move(jobs.front());
+            jobs.pop_front();
+            lock.unlock();
+            job();
+        }
+    }
+};
+
+std::shared_future<void> queue_write(std::function<void()> fn) {
+    static auto queue = [] {
+        auto files = new FileQueue;
+        std::thread(&FileQueue::run, files).detach();
+        return files;
+    }();
+    std::packaged_task<void()> job(std::move(fn));
+    auto result = job.get_future().share();
+    {
+        std::scoped_lock lock(queue->mutex);
+        if (queue->jobs.size() >= 512) throw std::runtime_error("Maykr file queue full.");
+        queue->jobs.push_back(std::move(job));
+    }
+    queue->ready.notify_one();
+    return result;
+}
+}
+
 void log_line(std::string_view message) noexcept {
     try {
         SYSTEMTIME time;
         GetLocalTime(&time);
-        const auto line = std::format("[{:04}-{:02}-{:02} {:02}:{:02}:{:02} pid={}] {}\n",
-            time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, GetCurrentProcessId(), message);
-        OutputDebugStringA(line.c_str());
-        static std::mutex output;
-        std::scoped_lock guard(output);
-        const auto root = local_folder();
-        fs::create_directories(root);
-        std::ofstream(root / "maykr.log", std::ios::app) << line;
-    } catch (...) {
-        OutputDebugStringA("[Maykr] Cannot write maykr.log.\n");
-    }
+        queue_write([time, message = std::string(message)] {
+            static const auto path = local_folder() / "maykr.log";
+            static std::ofstream output;
+            if (!output.is_open()) {
+                fs::create_directories(path.parent_path());
+                output.open(path, std::ios::app);
+            }
+            const auto line = std::format("[{:04}-{:02}-{:02} {:02}:{:02}:{:02} pid={}] {}\n",
+                time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, GetCurrentProcessId(), message);
+            OutputDebugStringA(line.c_str());
+            output << line << std::flush;
+        });
+    } catch (...) {}
 }
 
 namespace {
@@ -39,6 +79,7 @@ using Descriptor = Ptr (*)(Ptr);
 using Pickup = bool (*)(Ptr, Ptr, bool);
 using RewardUser = void (*)(Ptr, Ptr, Ptr, bool);
 using Purchase = bool (*)(Ptr);
+using AbsorbDamage = float (*)(Ptr, Ptr, Ptr, Ptr, Ptr, float, bool);
 using ChargeTarget = bool (*)(Ptr, Ptr, Ptr);
 using Revive = bool (*)(Ptr, Ptr, bool);
 using Overlay = void (*)(Ptr);
@@ -94,6 +135,12 @@ struct Bridge {
     void (*init_use)(Ptr);
     RewardUser reward_user;
     Purchase purchase;
+    void (*armory_rows)(Ptr);
+    int (*perk_index)(Ptr, Ptr, int, Ptr*);
+    bool (*upgrade_button)(Ptr);
+    void (*upgrade_panel)(Ptr);
+    Ptr (*panel_quest)(Ptr, Ptr);
+    AbsorbDamage absorb_damage;
     ChargeTarget charge_target;
     float (*projectile_speed)(Ptr, Ptr);
     std::atomic<Ptr> environment_only = nullptr;
@@ -107,6 +154,8 @@ struct Bridge {
     ContinueSlot continue_slot;
     bool (*can_continue)(Ptr);
     ChapterButton chapter_button;
+    void (*chapter_tile)(Ptr);
+    void (*chapter_details)(Ptr);
     EndButton end_button;
     MapChange map_change;
     Lookup lookup;
@@ -118,6 +167,7 @@ struct Bridge {
     Frame frame;
     uint64_t account = 0;
     int previous_state = 0;
+    Clock::time_point next_finish{};
     std::set<std::string> test_commands;
     std::optional<ResumeRequest> pending_resume;
 
@@ -204,6 +254,10 @@ struct Bridge {
                 result.next = chapter == c->destination();
             }
         }
+        if (button) {
+            if (notify && !result.open) engine.notify(reason);
+            return result;
+        }
         if (!result.open) blocked(action, save, chapter, reason, notify);
         else log_line(std::format("{} allowed (save {}, chapter {}).", action, save, chapter));
         return result;
@@ -221,6 +275,9 @@ struct Bridge {
 
     void update() {
         auto current = engine.frame();
+        if ((current.playing && !frame.playing) || current.save != frame.save || map != engine.map)
+            engine.shop_labels(nullptr);
+        engine.hud_active = current.playing && playing_ap;
         {
             std::scoped_lock guard(mutex);
             if (current.save != frame.save) engine.clear_notification();
@@ -239,6 +296,7 @@ struct Bridge {
         auto c = runtime.campaign.get();
         if (!c || !c->ready || runtime.stopped) {
             playing_ap = false;
+            engine.set_sigil_limit(0);
             engine.set_tutorials_disabled(disable_tutorials());
             if (waiting_for_client) {
                 waiting_for_room = true;
@@ -252,6 +310,7 @@ struct Bridge {
         }
         playing_ap = current.chapter && selected(current.save);
         if (playing_ap) engine.combat_frame(current, c->room.options.value("trap_safety", true));
+        engine.set_sigil_limit(playing_ap ? c->room.options.value("max_life_sigils", 99) : 0);
         engine.set_tutorials_disabled(disable_tutorials());
         std::deque<Event> batch;
         {
@@ -278,9 +337,10 @@ struct Bridge {
                 auto check = runtime.catalog.checks.find({
                     event.command.starts_with("tda_check ") ? event.origin.chapter : 0, event.command});
                 if (check != runtime.catalog.checks.end()) {
-                    const Id id = check->second;
-                    log_line(std::format("Check {}: {}.", id, c->progress.local.contains(id)
-                        ? (c->progress.pending.contains(id) ? "pending" : "confirmed") : "rejected"));
+                    const Id id = c->check_id(check->second);
+                    const auto status = c->progress.pending.contains(id) ? "pending" :
+                        c->reported.contains(id) ? "confirmed" : c->collected(check->second) ? "partial" : "rejected";
+                    log_line(std::format("Check {}: {}.", id, status));
                 } else if (event.command.starts_with("tda_check ")) log_line("Unknown pickup for this chapter.");
             }
         }
@@ -290,10 +350,13 @@ struct Bridge {
         }
         if (current.save == c->progress.save && !current.save.empty()) {
             auto& pending = c->progress.finishing;
-            auto done = std::find_if(pending.begin(), pending.end(), [&](int n) {
-                return engine.completed(runtime.catalog.chapters.at(n).completion);
-            });
-            if (done != pending.end()) c->finish(*done);
+            if (!pending.empty() && Clock::now() >= next_finish) {
+                next_finish = Clock::now() + 100ms;
+                auto done = std::find_if(pending.begin(), pending.end(), [&](int n) {
+                    return engine.completed(runtime.catalog.chapters.at(n).completion);
+                });
+                if (done != pending.end()) c->finish(*done);
+            }
             if ((engine.player_state == 6 || engine.player_state == 7) &&
                 previous_state != 6 && previous_state != 7) c->died();
         }
@@ -303,8 +366,9 @@ struct Bridge {
         const auto candidate = playing_ap && !exit ? engine.contact(current, *c) : nullptr;
         if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
         const bool slayer = current.player && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer;
-        engine.set_throw_damage(!slayer || !c->room.options.value("split_shield_saw_capabilities", true) ||
-                                c->owns("Shield Throw Damage"));
+        const bool split = slayer && c->room.options.value("split_shield_saw_capabilities", true);
+        engine.configure_shield(slayer, !split || c->owns("Shield Block"), !split || c->owns("Shield Throw Damage"),
+                                !slayer || c->owns("Shield Recall Slam"));
         environment_only = slayer && !c->owns("Shield Charge")
             ? reinterpret_cast<Ptr>(current.player) : nullptr;
         guard.unlock();
@@ -353,6 +417,7 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
     try {
         const auto save = b.engine.selected_save();
         Ptr selected = nullptr;
+        std::shared_future<void> reservation;
         std::string reason;
         {
             std::scoped_lock guard(b.runtime.mutex);
@@ -368,11 +433,13 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
                     selected = nullptr;
                     reason = "This slot contains a save. Reopen Campaign and use Continue.";
                 } else {
+                    reservation = c->pending_write();
                     b.engine.randomize_keys = c->room.options.value("add_secret_keys_to_pool", true);
                 }
             }
         }
         if (!selected) return b.blocked("New Game", save, 0, reason);
+        if (reservation.valid()) reservation.get();
         log_line("New Game reserved " + save + ".");
         b.engine.clear_notification();
         b.engine.set_tutorials_disabled(true);
@@ -518,7 +585,10 @@ void inventory(Ptr actor, bool restore) {
     try {
         const auto save = b.engine.selected_save();
         std::scoped_lock guard(b.runtime.mutex);
-        if (auto c = b.selected(save)) weapon = c->room.options.at("loadout").front();
+        if (auto c = b.selected(save)) {
+            weapon = c->room.options.at("loadout").front();
+            b.engine.set_sigil_limit(c->room.options.value("max_life_sigils", 99));
+        }
     } catch (...) { b.runtime.fail("Cannot resolve the starting weapon."); }
     b.engine.start_inventory(actor, restore, weapon, b.inventory);
 }
@@ -589,6 +659,72 @@ void reward_user(Ptr system, Ptr quest, Ptr reward, bool notify) {
     b.reward_user(system, quest, payment, notify);
 }
 
+thread_local bool buying_weapon = false;
+thread_local bool viewing_equipment = false;
+
+void refresh_labels(bool shopping) {
+    auto& b = *bridge;
+    try { b.engine.shop_labels(shopping ? b.runtime.scouts.load() : nullptr); }
+    catch (...) { log_line("Cannot prepare Shrine previews."); }
+}
+
+void armory_rows(Ptr widget) {
+    auto& b = *bridge;
+    const bool shop = b.playing_ap && !b.runtime.stopped && b.engine.shop_view(widget, 0x320);
+    refresh_labels(shop);
+    const bool previous = std::exchange(buying_weapon, shop);
+    b.armory_rows(widget);
+    buying_weapon = previous;
+}
+
+int perk_index(Ptr comparer, Ptr entries, int count, Ptr* key) {
+    auto& b = *bridge;
+    const int index = b.perk_index(comparer, entries, count, key);
+    if (index >= 0 && _ReturnAddress() == b.engine.armory_return && buying_weapon) {
+        try {
+            if (b.engine.unpaid_perk(*key)) return -1;
+        } catch (...) { log_line("Cannot read the Arsenal purchase state."); }
+    }
+    return index;
+}
+
+bool upgrade_button(Ptr widget) {
+    auto& b = *bridge;
+    if (b.playing_ap && !b.runtime.stopped) {
+        try {
+            if (auto owned = b.engine.button_owned(widget)) return *owned;
+        } catch (...) { log_line("Cannot read the upgrade button."); }
+    }
+    return b.upgrade_button(widget);
+}
+
+void upgrade_panel(Ptr widget) {
+    auto& b = *bridge;
+    const bool active = b.playing_ap && !b.runtime.stopped;
+    const bool equipment = active && !b.engine.shop_view(widget, 0x240);
+    refresh_labels(active && !equipment);
+    const bool previous = std::exchange(viewing_equipment, equipment);
+    b.upgrade_panel(widget);
+    viewing_equipment = previous;
+}
+
+Ptr panel_quest(Ptr system, Ptr definition) {
+    auto& b = *bridge;
+    auto quest = b.panel_quest(system, definition);
+    if (quest && _ReturnAddress() == b.engine.panel_return && viewing_equipment) {
+        try {
+            auto owned = b.engine.upgrade_owned(definition);
+            if (!owned || (*owned == (*reinterpret_cast<int*>(quest + 0x10) == 4))) return quest;
+            // only the read-only details panel sees this copy
+            alignas(16) thread_local unsigned char preview[0xc8];
+            std::memcpy(preview, quest, sizeof(preview));
+            *reinterpret_cast<int*>(preview + 0x10) = *owned ? 4 : 3;
+            return preview;
+        } catch (...) { log_line("Cannot read the upgrade details."); }
+    }
+    return quest;
+}
+
 bool purchase(Ptr request) {
     auto& b = *bridge;
     if (!request) return b.purchase(request);
@@ -602,12 +738,18 @@ bool purchase(Ptr request) {
         const auto id = b.runtime.catalog.checks.at({0, command});
         price = &b.runtime.catalog.prices.at(id);
         before = b.engine.wallet(actor, *price);
-        std::scoped_lock guard(b.runtime.mutex, b.mutex);
+        std::unique_lock campaign_lock(b.runtime.mutex);
+        std::unique_lock frame_lock(b.mutex);
         auto c = b.selected(b.frame.save);
         if (!c || !c->begin_purchase(b.frame, id, before)) {
             log_line(std::format("Shrine refused {}. Balance {}, cost {}.", command, before, price->amount));
             return false;
         }
+        auto pending = c->pending_write();
+        frame_lock.unlock();
+        campaign_lock.unlock();
+        // the native request expires on return, and the debit needs a durable receipt
+        if (pending.valid()) pending.get();
     } catch (...) {
         b.runtime.fail("Cannot save the pending Shrine payment.");
         return false;
@@ -652,6 +794,12 @@ bool pickup(Ptr prop, Ptr actor, bool feedback) {
     return collected;
 }
 
+float absorb_damage(Ptr shell, Ptr source, Ptr attacker, Ptr damage, Ptr point, float amount, bool preview) {
+    auto& b = *bridge;
+    if (!b.runtime.stopped && shell && b.engine.unguarded == shell) return amount;
+    return b.absorb_damage(shell, source, attacker, damage, point, amount, preview);
+}
+
 bool charge_target(Ptr filter, Ptr target, Ptr actor) {
     auto& b = *bridge;
     if (!b.charge_target(filter, target, actor)) return false;
@@ -675,6 +823,21 @@ bool tutorials(Ptr settings) {
     return !bridge->disable_tutorials() && bridge->tutorials(settings);
 }
 
+struct ChapterView {
+    Ptr widget;
+    bool details;
+};
+thread_local ChapterView chapter_view{};
+
+template<bool details>
+void chapter_progress(Ptr widget) {
+    const auto previous = chapter_view;
+    chapter_view = {widget, details};
+    auto refresh = details ? bridge->chapter_details : bridge->chapter_tile;
+    refresh(widget);
+    chapter_view = previous;
+}
+
 Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
     auto& b = *bridge;
     auto result = b.localized(decl, text, language, variant);
@@ -682,15 +845,27 @@ Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
     const char* path = *reinterpret_cast<const char**>(decl + 8);
     if (!path) return result;
     try {
+        const auto name = std::string_view(path).substr(0, std::strcspn(path, "$"));
+        if (chapter_view.widget && name == "ui/mainmenu/chapter_details/completion_percent") {
+            const int chapter = b.engine.menu_chapter(chapter_view.widget, chapter_view.details);
+            if (!chapter) return result;
+            std::string label;
+            {
+                std::scoped_lock guard(b.runtime.mutex);
+                auto c = b.runtime.campaign.get();
+                if (c && c->ready) label = c->chapter_checks(chapter);
+            }
+            b.engine.set_label(result, label);
+            return result;
+        }
         if (!b.playing_ap) {
             if (!std::strcmp(path, "ui/mainmenu/campaign_save_slot_new"))
                 b.engine.append_scout(result, "Archipelago");
             return result;
         }
-        if (b.engine.feed_text(path, result)) return result;
         const auto& names = b.runtime.catalog.scout_strings;
-        auto match = names.find(path);
-        if (match == names.end()) return result;
+        auto match = names.find(name);
+        if (match == names.end() || b.runtime.catalog.prices.contains(match->second)) return result;
         auto labels = b.runtime.scouts.load();
         if (labels) {
             auto label = labels->find(match->second);
@@ -729,7 +904,10 @@ void pump(Ptr system, Ptr map) {
                 b.update();
                 b.submit_resume(Clock::now());
             }
-        } else b.engine.set_tutorials_disabled(false);
+        } else {
+            b.engine.set_tutorials_disabled(false);
+            b.engine.set_sigil_limit(0);
+        }
     } catch (const std::exception& e) { b.runtime.fail(e.what()); }
     b.pumping.clear();
 }
@@ -756,6 +934,12 @@ void install(Bridge& b) {
     hook("pickup", b.engine.pickup, pickup, b.pick_up);
     hook("reward", b.engine.reward_user, reward_user, b.reward_user);
     hook("purchase", b.engine.purchase, purchase, b.purchase);
+    hook("armoryRows", b.engine.armory_rows, armory_rows, b.armory_rows);
+    hook("perkIndex", b.engine.perk_index, perk_index, b.perk_index);
+    hook("upgradeButton", b.engine.upgrade_button, upgrade_button, b.upgrade_button);
+    hook("upgradePanel", b.engine.upgrade_panel, upgrade_panel, b.upgrade_panel);
+    hook("panelQuest", b.engine.panel_quest, panel_quest, b.panel_quest);
+    hook("absorbDamage", b.engine.absorb_damage, absorb_damage, b.absorb_damage);
     hook("chargeTarget", b.engine.charge_target, charge_target, b.charge_target);
     hook("projectileSpeed", b.engine.projectile_speed, projectile_speed, b.projectile_speed);
     hook("canRevive", b.engine.can_revive, revive, b.can_revive);
@@ -766,6 +950,8 @@ void install(Bridge& b) {
     hook("canContinue", b.engine.can_continue, can_continue, b.can_continue);
     hook("continue", b.engine.resume, resume, b.resume);
     hook("chapterButton", b.engine.chapter_button, chapter_button, b.chapter_button);
+    hook("chapterTile", b.engine.chapter_tile, chapter_progress<false>, b.chapter_tile);
+    hook("chapterDetails", b.engine.chapter_details, chapter_progress<true>, b.chapter_details);
     hook("replay", b.engine.lookup, lookup, b.lookup);
     hook("endButton", b.engine.end_button, end_button, b.end_button);
     hook("mapChange", b.engine.map_change, map_change, b.map_change);
@@ -796,6 +982,18 @@ void start() noexcept try {
     log_line("Loading catalog.json and checking signatures.");
     auto pending = std::make_unique<Bridge>();
     pending->runtime.log = log_line;
+    pending->runtime.submit = [](std::function<void()> job) {
+        return queue_write([job = std::move(job)] {
+            static std::exception_ptr failure;
+            if (failure) std::rethrow_exception(failure);
+            try { job(); }
+            catch (...) {
+                failure = std::current_exception();
+                bridge->runtime.fail("Cannot save campaign progress.");
+                throw;
+            }
+        });
+    };
     log_line("Waiting for Steam account.");
     for (int attempt = 0; attempt < 1200 && !pending->account; ++attempt) {
         std::this_thread::sleep_for(100ms);

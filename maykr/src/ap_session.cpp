@@ -141,6 +141,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             if (campaign && campaign->room != id) return reject("Room identity changed. Relaunch the client.");
             if (catalog.locations(options) != locations) return reject("Room and catalog locations do not match.");
             if (!campaign) campaign = std::make_unique<Campaign>(catalog, id, account);
+            campaign->submit = submit;
             resuming = !campaign->progress.history.empty();
             offline_checks = campaign->progress.pending;
             for (auto id : ap.get_checked_locations()) offline_checks.erase(id);
@@ -179,10 +180,8 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                         ++offline_items;
                         continue;
                     }
-                    std::string detail = "Archipelago";
-                    if (receipt.player == campaign->room.player && catalog.location_names.contains(receipt.location))
-                        detail = catalog.location_names.at(receipt.location);
-                    else if (receipt.player > 0 && receipt.player != campaign->room.player)
+                    std::string detail;
+                    if (receipt.player > 0 && receipt.player != campaign->room.player)
                         detail = "From " + display_name(ap.get_player_alias(receipt.player));
                     campaign->received(i, std::move(detail));
                 }
@@ -256,6 +255,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 std::scoped_lock guard(mutex);
                 auto& state = *campaign;
                 if (interval) state.set_death_interval(*interval);
+                if (!state.persisted()) return;
                 std::erase_if(offline_checks, [&](Id id) {
                     if (!state.reported.contains(id)) return false;
                     state.confirmed.erase(id);
@@ -272,7 +272,9 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                     auto labels = std::make_shared<Scouts>();
                     for (const auto& [id, scout] : placements) {
                         auto name = item_name(ap, catalog, scout);
-                        labels->emplace(id, name + " (" + display_name(ap.get_player_alias(scout.player)) + ")");
+                        auto player = display_name(ap.get_player_alias(scout.player));
+                        labels->emplace(id, catalog.prices.contains(id) ? "AP sends " + name + "\nTo " + player
+                                                                       : name + " (" + player + ")");
                     }
                     scouts = labels;
                     log("Scouted " + std::to_string(labels->size()) + " locations.");
@@ -283,7 +285,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                         auto match = placements.find(id);
                         if (match == placements.end()) return false;
                         const auto& scout = match->second;
-                        if (scout.player != state.room.player) {
+                        if (scout.player > 0 && scout.player != state.room.player) {
                             auto name = item_name(ap, catalog, scout);
                             state.notices.push_back({Notice::sent, name, "To " + display_name(ap.get_player_alias(scout.player))});
                         }

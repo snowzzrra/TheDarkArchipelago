@@ -6,6 +6,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -13,6 +14,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace maykr {
@@ -77,9 +79,11 @@ struct Chapter {
     Id access;
     bool slayer, shrine;
     std::string completion, checkpoint, name;
+    std::set<Id> locations;
     std::map<Id, Counts> physical;
     std::vector<Mission> missions;
     std::set<std::string> pickups;
+    Id mission_complete = 0;
 };
 struct Catalog {
     explicit Catalog(const fs::path& file);
@@ -93,7 +97,11 @@ struct Catalog {
     std::map<std::string, AmmoPool> ammo_pools;
     std::vector<Id> shield_capabilities;
     std::map<std::string, Id, std::less<>> secret_keys;
+    std::map<Id, Id> pile_groups;
+    std::map<Id, std::set<Id>> gold_groups;
     std::map<Id, Price> prices;
+    std::map<std::string, Id, std::less<>> weapon_purchases;
+    std::map<std::string, std::string, std::less<>> upgrade_perks;
     std::map<Id, std::string> location_names;
     std::map<std::string, Id, std::less<>> scout_strings;
     std::map<int, Chapter> chapters;
@@ -139,7 +147,7 @@ struct Frame {
     int difficulty = 0;
     bool combat = false, safe_combat = false;
 };
-enum class Result { applied, retry, pending, uncertain };
+enum class Result { applied, retry, pending, uncertain, saving };
 struct Notice {
     enum Kind { received, sent, victory, ready, synced } kind;
     std::string title, detail;
@@ -154,9 +162,9 @@ struct Notice {
     }
 };
 struct Engine {
-    using Intent = std::function<void()>;
+    using Intent = std::function<bool()>;
     virtual Result attempt(const Action& action, const Intent& persist) {
-        persist();
+        if (!persist()) return Result::saving;
         return apply(action);
     }
     virtual std::optional<bool> purchased(const Price&) const { return {}; }
@@ -171,10 +179,15 @@ struct Engine {
     virtual ~Engine() = default;
 };
 
+using SubmitWrite = std::shared_future<void> (*)(std::function<void()>);
+
 class Campaign {
 public:
     Campaign(const Catalog& catalog, Room identity, fs::path account);
     ~Campaign();
+    SubmitWrite submit = nullptr;
+    bool persisted() const;
+    std::shared_future<void> pending_write() const { return write; }
     Campaign(const Campaign&) = delete;
     const Catalog& catalog;
     const Room room;
@@ -192,6 +205,9 @@ public:
     void received(size_t index, std::string detail);
     void reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked);
     void acknowledge(const std::set<Id>& checked);
+    Id check_id(Id source) const;
+    bool collected(Id source) const;
+    std::string chapter_checks(int number) const;
     void signal(const Frame& frame, const std::string& command, int spent = 0);
     bool begin_purchase(const Frame& frame, Id id, int balance);
     void end_purchase(bool paid, int balance);
@@ -202,7 +218,7 @@ public:
     int deaths_left() const { return link && subscribed ? death_interval - deaths : 0; }
     bool goal() const;
     bool accessible(int number) const;
-    bool owns(const std::string& name) const;
+    bool owns(std::string_view name) const { return owned.contains(name); }
     int previous_balance(const std::string& stat) const;
     int destination() const;
     const std::string& reserved_save() const { return reservation; }
@@ -210,6 +226,7 @@ public:
     bool selected(const std::string& native) const { return !native.empty() && native == reservation; }
 private:
     fs::path file, account;
+    std::set<Id> gold_piles;
     std::vector<Id> loadout;
     std::vector<size_t> server_order;
     std::set<size_t> missing;
@@ -236,7 +253,10 @@ private:
     bool paying = false;
     std::map<size_t, Clock::time_point> retries;
     Clock::time_point suppress_until{}, next_try{}, next_mission{}, next_notice{}, next_shot{};
-    void save() const;
+    std::shared_future<void> write;
+    std::optional<size_t> staged;
+    std::set<std::string, std::less<>> owned;
+    void save();
     fs::path reservation_path(const std::string& native) const;
     bool owns_save(const std::string& native) const;
     void confirm(const Frame& frame);
@@ -257,6 +277,7 @@ struct Runtime {
     Catalog catalog;
     std::mutex mutex;
     std::unique_ptr<Campaign> campaign;
+    SubmitWrite submit = nullptr;
     using Scouts = std::map<Id, std::string>;
     std::atomic<std::shared_ptr<const Scouts>> scouts;
     std::atomic_bool stopped = false, connected = false, conflict = false;

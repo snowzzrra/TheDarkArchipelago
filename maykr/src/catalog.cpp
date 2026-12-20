@@ -32,7 +32,7 @@ Item decode(const Json& entry) {
         add(Action::give, key);
         for (const auto& perk : entry.at("perks")) add(Action::activate, perk);
     } else if (item.family == "shield_ability") {
-        if (field == "blockValidAngle") add(Action::block, key);
+        if (field == "radius") add(Action::block, key);
         else if (field == "shieldLockonChargeParameters") add(Action::activate, "perk/archipelago/charge");
         else if (field == "shieldCollisionParms") add(Action::activate, "perk/archipelago/throw");
         else if (field == "sawParms") add(Action::activate, "perk/archipelago/saw");
@@ -46,7 +46,6 @@ Item decode(const Json& entry) {
     } else if (item.family == "rune") add(Action::perk, key);
     else if (item.family == "secret_key") add(Action::give, key);
     else if (item.family == "life_sigil") add(Action::sigil, key);
-    else if (item.family == "ammo") add(Action::ammo, key);
     else if (item.family == "supply") {
         add(Action::supply, key);
         item.actions.back().amount = entry.at("amount");
@@ -122,11 +121,23 @@ Catalog::Catalog(const fs::path& file) {
 
     for (const auto& entry : campaign->at("items")) {
         auto& data = item(entry);
-        if (data.family == "supply" && entry.contains("weapon_class"))
-            ammo_pools[entry.at("weapon_class").get<std::string>()].refill = data.actions.front();
         if (data.family == "bonus_gold")
             data.actions.push_back({Action::currency, wallets.at(entry.at("key").get<std::string>()), entry.at("amount")});
     }
+    // rooms with individual ammo rewards use the same amounts as the adaptive cache
+    auto ammo = [&](Id id, const char* name, const char* family, const char* key, int amount) {
+        Action refill{Action::supply, key, amount};
+        ammo_pools[family].refill = refill;
+        items.emplace(id, Item{name, "supply", {refill}}).first->second.filler = true;
+    };
+    ammo(51000205, "Shotgun Ammo", "shotgun", "ammo/slayer/pool/shells", 10);
+    ammo(51000206, "Spike Ammo", "railspike", "ammo/slayer/pool/spikes", 20);
+    ammo(51000207, "Cell Ammo", "plasma_rifle", "ammo/slayer/pool/cells", 50);
+    ammo(51000208, "Skull Ammo", "skullcrusher", "ammo/slayer/pool/skulls", 50);
+    ammo(51000209, "Rocket Ammo", "launcher", "ammo/slayer/pool/launcher", 3);
+    ammo(51000210, "Soul Ammo", "reanimator", "ammo/slayer/pool/souls", 10);
+    ammo(51000211, "BFC Ammo", "bfg", "ammo/slayer/base/bfg", 1);
+    items.emplace(51000054, Item{"Ammo Refill", "ammo", {{Action::ammo, "initialAmmoDecl"}}}).first->second.filler = true;
     for (const auto& entry : campaign->at("items")) {
         if (entry.at("action") == "weapon")
             ammo_pools.at(entry.at("weapon_class").get<std::string>()).weapons.emplace_back(
@@ -149,6 +160,12 @@ Catalog::Catalog(const fs::path& file) {
                                     chapter.at("completion").at("quest"), chapter.at("checkpoint"), chapter.at("name")});
         auto& source = chapters.at(n);
         for (const auto& loc : chapter.at("locations")) {
+            source.locations.insert(loc.at("id").get<Id>());
+            if (loc.at("category") == "Mission Complete") {
+                source.mission_complete = loc.at("id");
+                location_names.emplace(source.mission_complete, loc.at("name").get<std::string>());
+                continue;
+            }
             if (loc.at("category") == "Mission Challenge") {
                 location_names.emplace(loc.at("id").get<Id>(), loc.at("name").get<std::string>());
                 preview(loc);
@@ -160,6 +177,21 @@ Catalog::Catalog(const fs::path& file) {
             if (loc.value("event", "") == "EntityOnPickUp") source.pickups.insert(entity);
             if (loc.at("category") == "Secret Key") secret_keys.emplace(entity, loc.at("id").get<Id>());
             check(n, "tda_check " + entity, loc);
+        }
+        if (!chapter.contains("gold_groups")) continue;
+        for (const auto& group : chapter.at("gold_groups")) {
+            const auto id = group.at("id").get<Id>();
+            auto& members = gold_groups[id];
+            if (!location_names.emplace(id, group.at("name").get<std::string>()).second)
+                throw std::runtime_error("Duplicate Gold group.");
+            source.locations.insert(id);
+            for (Id pile : group.at("members")) {
+                if (!source.physical.contains(pile) || source.physical.at(pile).at("Gold") != 1 ||
+                    !pile_groups.emplace(pile, id).second)
+                    throw std::runtime_error("Invalid Gold pile.");
+                members.insert(pile);
+            }
+            if (members.size() < 2) throw std::runtime_error("Incomplete Gold group.");
         }
     }
     for (const auto& tree : campaign->at("shop")) {
@@ -173,6 +205,12 @@ Catalog::Catalog(const fs::path& file) {
             prices.emplace(level.at("id"), Price{wallets.at(level.at("currency")), level.at("cost"), quest, step});
             upgrade = &item(level.at("upgrade"));
             upgrade->needs.push_back(tree.at("base"));
+            if (tree.contains("quest")) {
+                for (const auto& action : upgrade->actions)
+                    weapon_purchases.emplace(action.key, level.at("id"));
+            } else {
+                upgrade_perks.emplace(quest, upgrade->actions.front().key);
+            }
         }
         if (tree.contains("mastery") && upgrade) {
             const auto& mastery = tree.at("mastery");
@@ -197,6 +235,12 @@ std::set<Id> Catalog::locations(const Json& slot) const {
     const auto starts = slot.at("starting_chapters").get<std::set<int>>();
     const auto order = slot.at("chapter_order").get<std::string>();
     const auto mode = slot.at("death_link_mode").get<std::string>();
+    const auto piles = slot.value("gold_pile_checks", "individual");
+    if (slot.contains("max_life_sigils")) {
+        const auto& limit = slot.at("max_life_sigils");
+        if (!limit.is_number_integer() || limit < 3 || limit > 99)
+            throw std::runtime_error("Invalid Life Sigil limit.");
+    }
     const auto mastery = slot.value("mastery_requirements", "original");
     const auto loadout = slot.at("loadout").get<std::vector<Id>>();
     std::set<int> active(route.begin(), route.end());
@@ -208,6 +252,7 @@ std::set<Id> Catalog::locations(const Json& slot) const {
         (order != "random_order" && !std::ranges::is_sorted(route)) ||
         (order != "chapter_access" && (starts != std::set{route.front()} || slot.at("goal_chapter_as_item") != false)) ||
         (mode != "soft" && mode != "hardcore") || !slot.at("death_link").is_boolean() ||
+        (piles != "grouped" && piles != "individual") ||
         (mastery != "original" && mastery != "half" && mastery != "quarter") ||
         !slot.at("goal_chapter_as_item").is_boolean() || loadout.size() != 3 ||
         (slot.contains("split_shield_saw_capabilities") && !slot.at("split_shield_saw_capabilities").is_boolean()) ||
@@ -220,10 +265,17 @@ std::set<Id> Catalog::locations(const Json& slot) const {
     if (!std::ranges::any_of(route, [&](int n) { return chapters.at(n).shrine; }))
         throw std::runtime_error("Campaign route has no Sentinel Shrine.");
     std::set<Id> result;
-    for (int n : route)
-        for (const auto& mission : chapters.at(n).missions) result.insert(mission.location);
+    const bool mission_checks = slot.value("mission_complete_checks", false);
+    for (int n : route) {
+        const auto& chapter = chapters.at(n);
+        for (Id id : chapter.locations) {
+            if (!mission_checks && id == chapter.mission_complete) continue;
+            if (piles == "grouped" ? pile_groups.contains(id) : gold_groups.contains(id)) continue;
+            result.insert(id);
+        }
+    }
     for (const auto& [source, id] : checks)
-        if (!source.first || active.contains(source.first)) result.insert(id);
+        if (!source.first) result.insert(id);
     if (!slot.value("add_secret_keys_to_pool", true))
         for (const auto& [entity, id] : secret_keys) result.erase(id);
     return result;
