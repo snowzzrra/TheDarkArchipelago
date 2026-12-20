@@ -28,7 +28,10 @@ struct Simulation final : Engine {
     }
     void notify(const std::string& text) override { print(text); }
     void announce(const Notice& notice) override { print(notice.heading() + " / " + notice.detail); }
-    void counters(const std::string& text) override { print(text); }
+    void counters(std::string checks, int deaths) override {
+        if (!checks.empty()) print("ITEMS FOUND " + checks);
+        if (deaths) print("DEATHLINK IN " + std::to_string(deaths) + (deaths == 1 ? " DEATH" : " DEATHS"));
+    }
     bool death(bool hardcore) override {
         if (!hardcore && lives > 0) {
             --lives;

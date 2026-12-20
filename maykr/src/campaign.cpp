@@ -185,6 +185,7 @@ void Campaign::confirm(const Frame& frame) {
 
 void Campaign::acknowledge(const std::set<Id>& checked) {
     if (!std::ranges::includes(locations, checked)) throw std::runtime_error("Unknown server location.");
+    if (reported != checked) shown_chapter = 0;
     reported = checked;
     const auto before = progress.pending;
     std::ranges::set_intersection(before, checked, std::inserter(confirmed, confirmed.end()));
@@ -310,8 +311,9 @@ bool Campaign::collected(Id source) const {
 
 std::string Campaign::chapter_checks(int number) const {
     int found = 0, total = 0;
-    for (Id id : catalog.chapters.at(number).locations) {
-        if (!locations.contains(id)) continue;
+    const auto& chapter = catalog.chapters.at(number);
+    for (Id id : chapter.locations) {
+        if (id == chapter.mission_complete || !locations.contains(id)) continue;
         ++total;
         if (progress.local.contains(id) || reported.contains(id)) ++found;
     }
@@ -384,6 +386,7 @@ void Campaign::end_purchase(bool paid, int balance) {
 
 void Campaign::record(Id id) {
     if (!progress.local.insert(id).second) return;
+    shown_chapter = 0;
     check_order.push_back(id);
     if (auto price = catalog.prices.find(id); price != catalog.prices.end()) {
         for (auto& [index, target] : credit_targets) {
@@ -691,17 +694,11 @@ void Campaign::announce(const Frame& frame, Engine& engine) {
 }
 
 void Campaign::counters(const Frame& frame, Engine& engine) {
-    const auto found = reported.size() + progress.pending.size();
     const auto left = deaths_left();
-    const auto now = Clock::now();
-    if (now < next_counter || (found == shown_checks && left == shown_deaths && frame.chapter == shown_chapter)) return;
-    shown_checks = found;
+    if (!frame.chapter || (frame.chapter == shown_chapter && left == shown_deaths)) return;
+    engine.counters(chapter_checks(frame.chapter), left);
     shown_deaths = left;
     shown_chapter = frame.chapter;
-    next_counter = now + std::chrono::milliseconds(2800);
-    auto text = std::format("Checks {}/{}", found, locations.size());
-    if (left) text += std::format("    DeathLink in {} death{}", left, left == 1 ? "" : "s");
-    engine.counters(text);
 }
 
 void Campaign::set_death_interval(int interval) {
@@ -730,7 +727,6 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     if (!bound || last_chapter != frame.chapter || last_player != frame.player) {
         in_combat = false;
         shown_chapter = 0;
-        next_counter = now + std::chrono::milliseconds(500);
         observed_balances.clear();
         last_chapter = frame.chapter;
         last_player = frame.player;

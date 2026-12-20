@@ -277,7 +277,8 @@ struct Bridge {
         auto current = engine.frame();
         if ((current.playing && !frame.playing) || current.save != frame.save || map != engine.map)
             engine.shop_labels(nullptr);
-        engine.hud_active = current.playing && playing_ap;
+        if (!current.playing || current.chapter != frame.chapter || current.save != frame.save)
+            engine.hud_active = false;
         {
             std::scoped_lock guard(mutex);
             if (current.save != frame.save) engine.clear_notification();
@@ -296,6 +297,7 @@ struct Bridge {
         auto c = runtime.campaign.get();
         if (!c || !c->ready || runtime.stopped) {
             playing_ap = false;
+            engine.hud_active = false;
             engine.set_sigil_limit(0);
             engine.set_tutorials_disabled(disable_tutorials());
             if (waiting_for_client) {
@@ -363,6 +365,7 @@ struct Bridge {
         previous_state = engine.player_state;
         const bool linking = c->progress.save.empty();
         c->tick(current, engine);
+        engine.hud_active = current.playing && playing_ap && current.save == c->progress.save;
         const auto candidate = playing_ap && !exit ? engine.contact(current, *c) : nullptr;
         if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
         const bool slayer = current.player && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer;

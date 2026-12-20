@@ -155,7 +155,8 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     execute_args = text.find("executeArgs", "40 55 53 41 55 48 8D 6C 24 B9 48 81 EC F0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 1F 8B 02 4C 8B EA 4C 89 45 B7 48 8B D9 85 C0");
     pump = text.find("pump", "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 4C 8B C2 33 D2 48 8B F9 E8 ?? ?? ?? ?? 4C 8B C3 BA 01 00 00 00 48 8B CF 48 8B 5C 24 30 48 83 C4 20 5F E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC 40 53 57 41 54 41 55");
     auto path = text.find("mapPath", "48 83 EC 28 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 8B 10 FF 92 A8 00 00 00 48 8B D0 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ??");
-    auto draw = text.find("drawText", "4C 8B 4D C8 41 0F 28 D0 49 8B 8E D8 00 00 00 41 0F 28 CA F3 44 0F 11 64 24 30 C6 44 24 28 01 48 89 74 24 20 E8 ?? ?? ?? ?? 48 8D 4D C8");
+    auto viewport = text.find("hudViewport", "FF 92 D8 02 00 00 48 8B 0D ?? ?? ?? ?? 66 44 0F 6E D0 48 8B 01 45 0F 5B D2 F3 44 0F 59 D6 FF 90 E0 02 00 00");
+    auto draw = text.find("drawText", "F3 0F 5C D8 E8 ?? ?? ?? ?? 4C 8B 4D C8 41 0F 28 D0 49 8B 8E D8 00 00 00 41 0F 28 CA F3 44 0F 11 64 24 30 C6 44 24 28 01 48 89 74 24 20 E8 ?? ?? ?? ?? 48 8D 4D C8");
     auto overlay_match = text.find("overlay", "49 8B 8E D8 00 00 00 E8 ?? ?? ?? ?? 49 8B CE E8 ?? ?? ?? ?? 4C 8B AC 24 18 02 00 00 48 8B BC 24 50 02 00 00");
     auto slot = text.find("save", "48 8B 0D ?? ?? ?? ?? 48 8D 54 24 20 E8 ?? ?? ?? ?? 8B 54 24 20 48 8B 8B 40 16 00 00 E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 75 ?? 48 8D 15 ?? ?? ?? ?? 48 8B CF");
     auto menu = text.find("menu", "48 8B 0D ?? ?? ?? ?? 48 81 C1 40 13 00 00 E8 ?? ?? ?? ?? 48 89 86 80 02 00 00 48 8D 1D");
@@ -253,7 +254,9 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     commands = relative(commands_match + 7);
     world = relative(path + 11);
     console_print = relative(path + 60);
-    draw_string = relative(draw + 41);
+    render_system = relative(viewport + 13);
+    draw_rect = relative(draw + 9);
+    draw_string = relative(draw + 50);
     overlay_return = overlay_match + 12;
     overlay = relative(overlay_return);
     user_system = relative(slot + 7);
@@ -866,18 +869,51 @@ void Game::announce(const Notice& message) {
     call<void>(show_notification, menu, decl, decl + 0x88);
 }
 
-void Game::counters(const std::string& text) {
+void Game::counters(std::string checks, int deaths) {
     std::scoped_lock guard(display);
-    progress_text = text;
-    progress_until = Clock::now() + std::chrono::milliseconds(2450);
+    check_count = std::move(checks);
+    death_count = deaths ? std::format("{} DEATH{}", deaths, deaths == 1 ? "" : "S") : "";
 }
 
 void Game::clear_notification() {
     std::scoped_lock guard(display);
     last_notice.clear();
-    progress_text.clear();
+    check_count.clear();
+    death_count.clear();
     banner.clear();
     visible_until = {};
+}
+
+void Game::draw_counters(Ptr canvas) const {
+    const auto renderer = field(render_system);
+    if (!renderer || (check_count.empty() && death_count.empty())) return;
+    const int height = call<int>(method(renderer, 0x2e0), renderer);
+    if (height <= 0) return;
+    const float scale = height / 1440.f;
+    const float x = 64.f * scale, width = 490.f * scale, row = 54.f * scale;
+    const float y = 970.f * scale;
+    constexpr float plate[]{.012f, .035f, .046f, .72f};
+    constexpr float aqua[]{.57f, .93f, .93f, 1.f};
+    constexpr float ivory[]{1.f, .95f, .81f, 1.f};
+    const auto rows = int(!check_count.empty()) + int(!death_count.empty());
+    call<void>(draw_rect, canvas, plate, x, y, width, row * rows);
+    call<void>(draw_rect, canvas, aqua, x, y, 3.f * scale, row * rows);
+
+    auto line = [&](float top, std::string_view label, const std::string& value, float size) {
+        float cursor = x + 18.f * scale;
+        for (char c : label) {
+            const char glyph[]{c, 0};
+            const float inset = (c == 'I' || c == ' ') ? 4.f * scale : 0.f;
+            if (c != ' ') call<void>(draw_string, canvas, cursor - inset, top + 24.f * scale,
+                                     glyph, aqua, true, 2.2f * scale);
+            cursor += 22.f * scale - 2.f * inset;
+        }
+        const float right = x + width - 18.f * scale;
+        call<void>(draw_string, canvas, right - value.size() * 10.f * size * scale,
+                   top + (11.f + 6.f * size) * scale, value.c_str(), ivory, true, size * scale);
+    };
+    if (!check_count.empty()) line(y, "ITEMS FOUND", check_count, 3.f);
+    if (!death_count.empty()) line(y + (rows - 1) * row, "DEATHLINK IN", death_count, 2.2f);
 }
 
 void Game::paint(Ptr canvas) {
@@ -885,11 +921,7 @@ void Game::paint(Ptr canvas) {
     if (!guard || !canvas) return;
     const auto now = Clock::now();
     constexpr float shadow[]{0.f, 0.f, 0.f, 1.f};
-    if (hud_active && now < progress_until && !progress_text.empty()) {
-        constexpr float gold[]{1.f, .89f, .59f, 1.f};
-        call<void>(draw_string, canvas, 65.f, 241.f, progress_text.c_str(), shadow, true, 1.f);
-        call<void>(draw_string, canvas, 64.f, 240.f, progress_text.c_str(), gold, true, 1.f);
-    }
+    if (hud_active) draw_counters(canvas);
     if (banner.empty() || now >= visible_until) return;
     constexpr float color[]{0.65f, 1.f, 0.86f, 1.f};
     float y = 136.f;

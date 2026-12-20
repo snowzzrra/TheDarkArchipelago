@@ -173,7 +173,7 @@ struct Engine {
     virtual bool restore(const Action&) { return true; }
     virtual void notify(const std::string& message) = 0;
     virtual void announce(const Notice& message) { notify(message.title); }
-    virtual void counters(const std::string& text) {}
+    virtual void counters(std::string checks, int deaths) {}
     virtual bool death(bool hardcore) = 0;
     virtual bool completed(const std::string&) const { return false; }
     virtual ~Engine() = default;
@@ -236,9 +236,7 @@ private:
     uintptr_t last_player = 0;
     int last_chapter = 0;
     int death_interval = 1, deaths = 0;
-    size_t shown_checks = 0;
     int shown_chapter = 0, shown_deaths = 0;
-    Clock::time_point next_counter{};
     bool restore = true;
     bool in_combat = false;
     size_t waiting_end = 0;

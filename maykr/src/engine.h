@@ -79,7 +79,7 @@ public:
     bool completed(const std::string& quest) const override;
     void notify(const std::string& message) override;
     void announce(const Notice& message) override;
-    void counters(const std::string& text) override;
+    void counters(std::string checks, int deaths) override;
     Result apply(const Action& action) override;
     Result attempt(const Action& action, const Intent& persist) override;
     int settled_balance(const Action& action) override;
@@ -142,14 +142,14 @@ private:
     Clock::time_point next_spawn{};
     Ptr purchase_step, quest_player;
     Ptr console_print, is_ai, pin_index, pin_value;
-    Ptr draw_string;
+    Ptr draw_string, draw_rect, render_system;
+    void draw_counters(Ptr canvas) const;
     std::mutex display;
     bool set_hud_text(const char* name, const std::string& value) const;
     std::mutex previews;
     std::shared_ptr<const Runtime::Scouts> current_labels;
     std::map<std::string, std::vector<std::pair<Ptr, Ptr>>> descriptions;
-    std::string progress_text;
-    Clock::time_point progress_until{};
+    std::string check_count, death_count;
     std::string banner, last_notice;
     Clock::time_point visible_until{};
 };
