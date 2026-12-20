@@ -21,13 +21,10 @@ mapresources = {
 }
 assets = {
     shared {
-        "string/archipelago/item"
         "string/archipelago/feed_title"
         "string/archipelago/feed_detail"
-        "string/archipelago/progress"
         "uiWidget/ui/archipelago/feed"
         "notification2/archipelago/item"
-        "notification2/archipelago/progress"
         "logicEntity/archipelago/receipts"
         "logicLibrary/archipelago/receipts"
         "damage/damage/archipelago/return"
