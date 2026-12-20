@@ -82,6 +82,8 @@ The content build derives Half and Quarter from each main mastery quest's
 select Original. All variants share the same check and skin.
 
 The campaign tracks each received item by index and saves each step of a delivery.
+The in-game writer serializes snapshots off the game thread. Delivery waits for
+the saved intent and rechecks the player and wallet before applying an effect.
 After loading a checkpoint, Maykr checks for missing permanent unlocks. It skips
 consumables, temporary effects, traps and wallet credits during that check.
 Traps check their conditions before saving an intent. Each member of a
@@ -94,12 +96,19 @@ Use `noclip`, `killai` and `notarget` only in a disposable test campaign.
 `tda_recover <index> applied` and `tda_recover <index> retry` override recovery
 for testing. A retry can repeat an effect if the game already applied it.
 
-The feed and counters share the quest header style. Maykr groups filler
-notices by consecutive receipt indices. The client stores the DeathLink
+Maykr fills the passive tip's title and body before display and draws counters
+separately. It groups filler notices by consecutive receipt indices. The client stores the DeathLink
 interval in `deathlink.json` beside `client.json`. Maykr reads it once a
 second while connected to a DeathLink room and saves the count per campaign.
 
-The world sends both options as booleans in slot data. With
+The Shrine uses the paid quest step for each tier. Equipment panels use the
+player's perks. Maykr restores native descriptions on return to equipment or play.
+Weapon base recipes disable first-equip inspections for every source.
+
+Rooms with `mission_complete_checks` use the chapter's Mission Complete ID
+when the local exit and completed quest agree. Keep the route event separate.
+
+The world sends shield and key options as booleans in slot data. With
 `split_shield_saw_capabilities` off, the starting inventory includes the shield's
 base capabilities from the catalog. With `add_secret_keys_to_pool` off, Maykr
 leaves the native key pickup intact and excludes its check. Slots without these

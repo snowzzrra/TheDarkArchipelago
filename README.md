@@ -60,13 +60,15 @@ currencies and DeathLink.
 | Split Shield Saw Capabilities | Off | Shuffle Shield Block, Shield Parry and Shield Throw Damage as separate items. | Off; On |
 | Early Shield Block | Off | With split shield abilities, favor Shield Block in early checks. | Off; On |
 | Add Secret Keys to Pool | Off | Shuffle Secret Keys and turn their pickups into checks. | Off; On |
+| Gold Pile Checks | Grouped | Collect the last small pile in each cluster for one check, or check every pile. | Grouped, Individual |
 | Currency Distribution | Concentrated | Split currency into fewer large packs or more small ones. | Concentrated; Balanced; Scattered |
 | Useful Shrine Rewards | 0 | Reserve a share of Shrine purchases for useful or progression items. | 0–100 |
 | Useful Mastery Rewards | 0 | Reserve a share of Mastery Challenges for useful or progression items. | 0–100 |
 | Mastery Requirements | Original | Set how many repetitions a Weapon Mastery Challenge needs. | Original; Half; Quarter |
 | Mastery Progression | On | Allow progression items on Weapon Mastery Challenges. | Off; On |
 | Mission Challenge Progression | On | Allow progression items on Mission Challenges. | Off; On |
-| Resource Profile | Balanced | Lean favors small refills. Generous favors large refills, power-ups and extra lives. | Lean; Balanced; Generous |
+| Max Life Sigils | 99 | Set how many Life Sigils you can carry. Use 3 for the standard limit. | 3–99 |
+| Resource Profile | Balanced | Lean favors small refills and Adaptive Ammo Cache. Generous favors large refills, power-ups and extra lives. | Lean; Balanced; Generous |
 | Filler Weights | Mixed | Adjust how often each consumable appears. | 0–10000 per item |
 | Trap Percentage | 10 | Replace a share of extra rewards with traps. | 0–100 |
 | Trap Safety | On | Hold traps until you are in combat on stable ground, outside boss fights. | Off; On |

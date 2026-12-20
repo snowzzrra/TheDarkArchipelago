@@ -43,11 +43,20 @@ gets you to 19. The game lets you try the fight at any rating.
 
 These send items to the room the first time you get them:
 
+- Mission Complete for each chapter, including Barrier Core.
 - Gold in Hebeth, including the two pickups worth 50 each.
 - Life sigils, demonic essences, toys, codex pages and weapon skins.
 - Secret Keys when **Add Secret Keys to Pool** is on.
 - Each Sentinel Shrine purchase.
 - Each Weapon Mastery Challenge.
+
+Chapter Select shows checks found and total checks for each chapter, including
+Mission Complete. Shrine purchases and Mastery Challenges count only toward the room total.
+
+**Gold Pile Checks** defaults to Grouped. Hebeth has 46 small piles in 10 clusters.
+Each pile clears its own marker. The last one in a cluster sends the check.
+Individual sends a check per pile. Medium piles and chests always have their own checks.
+Hebeth has 31 checks in Grouped and 67 in Individual.
 
 The automap marks each Archipelago pickup with a `?` until you collect it.
 Regular health, armor and ammo pickups work as usual. The commander in Hebeth sends
@@ -64,26 +73,28 @@ Story keys always work locally.
 
 ## Item feed
 
-Unlocks appear before fillers. Consecutive copies of the same filler share
-one line. You receive every copy. **Waiting for** names the missing item.
+The feed appears on the right. Unlocks appear before fillers.
+Consecutive copies of the same filler share one line. You receive every copy. **Waiting for** names the missing item.
 When a weapon activates stored upgrades, its notice shows how many.
-**Sent** names the recipient of a confirmed check.
+Your own items show **Received** once. **Sent** names the other player
+after the server confirms the check.
 
 The upper left shows your check total and, when active, deaths left before
 the next DeathLink. The counters appear briefly when they change.
 
 ## Extra rewards
 
-The generator reserves equipment and Shrine funds first. Extra rewards include
-health, armor, individual ammo types and **Ammo Refill** for the weapons you carry.
-**Resource Profile** defaults to Balanced. Lean favors smaller refills and
-single ammo types. Generous favors large refills, power-ups and extra lives.
+The generator reserves equipment and Shrine funds first. **Resource Profile**
+defaults to Balanced. Lean favors small health and armor refills, 10 Gold and
+Adaptive Ammo Cache. Generous favors large refills, power-ups and extra lives.
 **Filler Weights** overrides the profile for the items you list.
 
 - **10 Gold**, **Gold Pouch (25 Gold)** and **Gold Pouch (50 Gold)** are filler.
   **Royal Treasury (100 Gold)** is useful. Spend any of them at the Shrine.
 - **Adaptive Ammo Cache** refills the ammo type with the lowest percentage left
   among weapons you own. **Life Sigil Reserve** adds one extra life.
+  **Max Life Sigils** sets the carrying limit from 3 to 99 (default 99).
+  At the limit, the next sigil waits until you spend one.
 - **Melee Charge** restores one charge to your equipped Power Gauntlet, Flail or
   Dreadmace. **Shield Charge Boost** adds a boost to your next charge.
 - **Berserk**, **Speed Boost**, **Onslaught**, **Sentinel's Blessing** and **Overdrive**
@@ -106,7 +117,7 @@ fights. With safety off, you still need control of the Slayer.
 
 Use `enabled_traps: []` to disable traps. Each enabled trap starts with weight 1.
 A weight of zero excludes that reward. The following example doubles the Imp
-weight and excludes BFC Ammo from the extra rewards.
+weight and excludes Adaptive Ammo Cache from the extra rewards.
 
 ```yaml
 'DOOM: The Dark Ages':
@@ -114,7 +125,7 @@ weight and excludes BFC Ammo from the extra rewards.
   trap_safety: true
   enabled_traps: [Imp Trap, Soldier Trap, Ammo Drain Trap]
   trap_weights: {Imp Trap: 2}
-  filler_weights: {BFC Ammo: 0}
+  filler_weights: {Adaptive Ammo Cache: 0}
 ```
 
 ## Currencies and the shop
@@ -122,20 +133,24 @@ weight and excludes BFC Ammo from the extra rewards.
 Gold, rubies and wraithstones are items. You receive them from the room and spend
 them at the Sentinel Shrine as usual. A tier with two upgrades is a single purchase.
 **Currency Distribution** sets pack sizes. Concentrated uses the fewest checks.
-Balanced and Scattered split more packs. All three cover every purchase.
+Balanced and Scattered split packs when space permits. Grouped uses larger packs
+to fit the same 5,925 Gold, 33 Rubies and 11 Wraithstones into fewer checks.
+If starting currency leaves more packs than checks, you start with the excess packs.
 
 **Useful Shrine Rewards** and **Useful Mastery Rewards** reserve a percentage
 of checks for useful or progression items, rounded up. Turn off **Mastery
 Progression** or **Mission Challenge Progression** to keep progression items
 out of those challenges. Mission Challenges start in chapter 4.
 
-Check the Shrine description or the Mastery Challenge details for the item and recipient.
+At the Shrine, the title names the native upgrade. **AP sends** and **To** show the item and recipient.
+Mastery Challenge details also identify the reward.
 Both options in a tier send the same item. Traps appear as **Mystery Item**.
 
-Each purchase sends its item to the room when you pay. The upgrade
-you would have bought is an item too, and it can come from anyone. Hebeth's 210 Gold
-objective counts the original value of each pickup. Only currency items from the room
-increase your balance. You can pass the Shrine without buying anything.
+Your loadout shows the upgrades you own. You can still pay for a tier after
+receiving its upgrade. Paying sends the check and leaves your loadout alone.
+
+Hebeth's 210 Gold objective counts the original value of each pickup.
+Only currency items from the room increase your balance. You can pass the Shrine without buying anything.
 
 ## Weapons and the shield
 
@@ -145,14 +160,16 @@ The BFC stays in the pool. **First Build** favors an upgrade for a starting
 weapon in the first reachable checks across the room. With split shield
 abilities, **Early Shield Block** does the same for Block.
 
-You can always throw the shield at switches, break through barriers and use Recall Jump.
+You can always throw the shield at switches, break through barriers and use
+Recall Jump at green traversal points.
 With **Split Shield Saw Capabilities** off (the default), your shield can block, parry
 and deal throw damage from the start. Turn it on to shuffle **Shield Block**,
 **Shield Parry** and **Shield Throw Damage** into the pool. You can raise the
 shield and parry with Parry alone. Block absorbs damage from ordinary hits.
+For **Hebeth - Gold - West Facility**, parry the turret wave back down the vent.
 
 **Shield Charge**, **Shield Saw** and **Shield Recall Slam** are separate items
-in both modes. Saw and Recall Slam need Throw Damage.
+in both modes. Saw and combat Recall Slam need Throw Damage.
 
 A weapon's last upgrade is its Weapon Mastery item and unlocks the Weapon Mastery Challenge.
 Completing the challenge sends a check. You keep the golden skin.
