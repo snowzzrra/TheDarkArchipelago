@@ -66,6 +66,9 @@ struct Price {
     std::string stat;
     int amount;
     std::string quest, step;
+    Id upgrade;
+    std::string unit, weapon_stat;
+    Id previous = 0;
 };
 using Counts = std::map<std::string, int>;
 struct Mission {
@@ -146,6 +149,7 @@ struct Frame {
     uintptr_t player = 0;
     int difficulty = 0;
     bool combat = false, safe_combat = false;
+    bool hud_visible = true;
 };
 enum class Result { applied, retry, pending, uncertain, saving };
 struct Notice {
@@ -181,6 +185,11 @@ struct Engine {
 
 using SubmitWrite = std::shared_future<void> (*)(std::function<void()>);
 
+struct ChapterChecks {
+    int found = 0, total = 0;
+    std::string text() const;
+};
+
 class Campaign {
 public:
     Campaign(const Catalog& catalog, Room identity, fs::path account);
@@ -207,7 +216,7 @@ public:
     void acknowledge(const std::set<Id>& checked);
     Id check_id(Id source) const;
     bool collected(Id source) const;
-    std::string chapter_checks(int number) const;
+    ChapterChecks chapter_checks(int number) const;
     void signal(const Frame& frame, const std::string& command, int spent = 0);
     bool begin_purchase(const Frame& frame, Id id, int balance);
     void end_purchase(bool paid, int balance);

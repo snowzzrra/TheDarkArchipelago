@@ -196,16 +196,20 @@ Catalog::Catalog(const fs::path& file) {
     }
     for (const auto& tree : campaign->at("shop")) {
         Item* upgrade = nullptr;
+        Id previous = 0;
         for (const auto& level : tree.at("levels")) {
             const auto quest = level.value("quest", tree.value("quest", ""));
             if (quest.empty()) throw std::runtime_error("Missing Shrine quest.");
             preview(level);
             const auto step = level.at("step").get<std::string>();
             check(0, "tda_buy " + quest + " " + step, level);
-            prices.emplace(level.at("id"), Price{wallets.at(level.at("currency")), level.at("cost"), quest, step});
+            const auto unit = level.at("currency").get<std::string>();
+            prices.emplace(level.at("id"), Price{wallets.at(unit), level.at("cost"), quest, step,
+                                                 level.at("upgrade").at("id"), unit, tree.value("stat", ""), previous});
             upgrade = &item(level.at("upgrade"));
             upgrade->needs.push_back(tree.at("base"));
             if (tree.contains("quest")) {
+                previous = level.at("id");
                 for (const auto& action : upgrade->actions)
                     weapon_purchases.emplace(action.key, level.at("id"));
             } else {

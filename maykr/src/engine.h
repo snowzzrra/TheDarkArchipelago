@@ -28,7 +28,7 @@ public:
     void show_tutorial_option(Ptr dataset, Ptr view, bool disabled);
     void append_scout(Ptr text, const std::string& reward) const;
     void test_command(std::string_view name);
-    void shop_labels(std::shared_ptr<const Runtime::Scouts> labels);
+    void shop_labels(Runtime::Scouts labels);
     std::atomic_bool hud_active = false;
     bool compile_graph(Ptr decls) const;
     std::atomic_bool randomize_keys = false;
@@ -71,7 +71,8 @@ public:
     bool collect(const Pickup& item, bool (*take)(Ptr, Ptr, bool)) const;
     std::string purchase_command(Ptr quest, Ptr reward) const;
     std::string identify_purchase(Ptr request, Ptr& actor) const;
-    int wallet(Ptr actor, const Price& price) const;
+    int slot_stat(Ptr actor, const std::string& name) const;
+    Counts shrine_stats() const;
     std::optional<bool> purchased(const Price& price) const override;
     bool targets_ai(Ptr target, Ptr actor) const;
     Frame frame();
@@ -127,7 +128,7 @@ private:
     Result launch_surge(const std::string& key, const Intent& persist);
     Result spawn_reward(const Action& action, const Intent& persist);
     Result adaptive_ammo();
-    Ptr string_type, notification_type, notification_menu, show_notification;
+    Ptr string_type, show_hud;
     struct Credit { int before; Clock::time_point deadline; };
     std::map<std::string, Credit> pending_credits;
     struct Footprint { float x, y, z; };
@@ -142,14 +143,15 @@ private:
     Clock::time_point next_spawn{};
     Ptr purchase_step, quest_player;
     Ptr console_print, is_ai, pin_index, pin_value;
-    Ptr draw_string, draw_rect, render_system;
-    void draw_counters(Ptr canvas) const;
+    Ptr draw_string, render_system;
+    void draw_hud(Ptr canvas, Clock::time_point now) const;
     std::mutex display;
-    bool set_hud_text(const char* name, const std::string& value) const;
     std::mutex previews;
-    std::shared_ptr<const Runtime::Scouts> current_labels;
+    Runtime::Scouts current_labels;
     std::map<std::string, std::vector<std::pair<Ptr, Ptr>>> descriptions;
     std::string check_count, death_count;
+    std::string feed_title, feed_detail;
+    Clock::time_point feed_until{};
     std::string banner, last_notice;
     Clock::time_point visible_until{};
 };

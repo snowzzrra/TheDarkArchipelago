@@ -275,9 +275,10 @@ struct Bridge {
 
     void update() {
         auto current = engine.frame();
-        if ((current.playing && !frame.playing) || current.save != frame.save || map != engine.map)
-            engine.shop_labels(nullptr);
-        if (!current.playing || current.chapter != frame.chapter || current.save != frame.save)
+        if ((current.playing && !frame.playing) || (current.hud_visible && !frame.hud_visible) ||
+            current.save != frame.save || map != engine.map)
+            engine.shop_labels({});
+        if (!current.playing || !current.hud_visible || current.chapter != frame.chapter || current.save != frame.save)
             engine.hud_active = false;
         {
             std::scoped_lock guard(mutex);
@@ -365,7 +366,7 @@ struct Bridge {
         previous_state = engine.player_state;
         const bool linking = c->progress.save.empty();
         c->tick(current, engine);
-        engine.hud_active = current.playing && playing_ap && current.save == c->progress.save;
+        engine.hud_active = current.playing && current.hud_visible && playing_ap && current.save == c->progress.save;
         const auto candidate = playing_ap && !exit ? engine.contact(current, *c) : nullptr;
         if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
         const bool slayer = current.player && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer;
@@ -524,6 +525,23 @@ void chapter_button(Ptr screen, Ptr save, Ptr entry, const char* map, const char
 Ptr lookup(Ptr data, const char* map, const char* checkpoint) {
     auto& b = *bridge;
     const auto caller = _ReturnAddress();
+    if (caller == b.engine.chapter_button + 0xa2 && data && map && *reinterpret_cast<int*>(data + 0x70) == 1) {
+        try {
+            const int chapter = b.runtime.catalog.chapter(map);
+            std::scoped_lock guard(b.runtime.mutex);
+            auto c = b.selected(b.engine.selected_save(data));
+            if (c && chapter) {
+                const auto checks = c->chapter_checks(chapter);
+                if (checks.total) {
+                    // the card reads only the fraction at +3c, including for an unvisited map
+                    struct Card { unsigned char unused[0x3c]; float fraction; };
+                    thread_local Card card{};
+                    card.fraction = float(checks.found) / checks.total;
+                    return reinterpret_cast<Ptr>(&card);
+                }
+            }
+        } catch (...) { log_line("Cannot read chapter progress."); }
+    }
     if ((caller != b.engine.replay_return && caller != b.engine.replay_fallback) ||
         !data || *reinterpret_cast<int*>(data + 0x70) != 1)
         return b.lookup(data, map, checkpoint);
@@ -665,10 +683,44 @@ void reward_user(Ptr system, Ptr quest, Ptr reward, bool notify) {
 thread_local bool buying_weapon = false;
 thread_local bool viewing_equipment = false;
 
+std::string purchase_label(const Campaign& campaign, Id id, const Price& price, const Counts& stats) {
+    if (campaign.progress.local.contains(id)) return "{#color(254,182,105)}Purchased{#reset()}";
+    if (!price.weapon_stat.empty()) {
+        const auto& weapon = campaign.catalog.items.at(price.upgrade).needs.back();
+        if (!campaign.owns(weapon)) return "Requires " + weapon;
+        if (stats.at(price.weapon_stat) == 0) return "Waiting for weapon unlock";
+        if (price.previous && !campaign.progress.local.contains(price.previous)) return "Buy previous tier first";
+        const int balance = stats.at(price.stat);
+        if (balance >= 0 && balance < price.amount) {
+            const auto unit = price.unit == "Ruby" && price.amount > 1 ? "Rubies" : price.unit;
+            return std::format("Requires {} {}", price.amount, unit);
+        }
+    }
+    return "Not purchased";
+}
+
 void refresh_labels(bool shopping) {
     auto& b = *bridge;
-    try { b.engine.shop_labels(shopping ? b.runtime.scouts.load() : nullptr); }
-    catch (...) { log_line("Cannot prepare Shrine previews."); }
+    try {
+        Runtime::Scouts labels;
+        if (shopping) {
+            const auto stats = b.engine.shrine_stats();
+            const auto scouts = b.runtime.scouts.load();
+            std::unique_lock guard(b.runtime.mutex, std::try_to_lock);
+            if (!guard || !b.runtime.campaign) return;
+            const auto& progress = b.runtime.campaign->progress;
+            std::set<Id> received;
+            for (const auto& receipt : progress.history) received.insert(receipt.item);
+            for (const auto& [id, price] : b.runtime.catalog.prices) {
+                auto& label = labels[id];
+                label = purchase_label(*b.runtime.campaign, id, price, stats);
+                label += received.contains(price.upgrade) ? "  |  {#color(144,232,221)}Upgrade received{#reset()}"
+                                                          : "  |  Awaiting upgrade";
+                if (scouts && scouts->contains(id)) label += "\n" + scouts->at(id);
+            }
+        }
+        b.engine.shop_labels(std::move(labels));
+    } catch (...) { log_line("Cannot prepare Shrine previews."); }
 }
 
 void armory_rows(Ptr widget) {
@@ -740,7 +792,7 @@ bool purchase(Ptr request) {
         if (b.runtime.stopped) return false;
         const auto id = b.runtime.catalog.checks.at({0, command});
         price = &b.runtime.catalog.prices.at(id);
-        before = b.engine.wallet(actor, *price);
+        before = b.engine.slot_stat(actor, price->stat);
         std::unique_lock campaign_lock(b.runtime.mutex);
         std::unique_lock frame_lock(b.mutex);
         auto c = b.selected(b.frame.save);
@@ -759,7 +811,7 @@ bool purchase(Ptr request) {
     }
     const bool paid = b.purchase(request);
     try {
-        const int after = b.engine.wallet(actor, *price);
+        const int after = b.engine.slot_stat(actor, price->stat);
         std::scoped_lock guard(b.runtime.mutex);
         b.runtime.campaign->end_purchase(paid, after);
         log_line(std::format("Shrine {} -{}: {} -> {}.", price->stat, price->amount, before, after));
@@ -856,7 +908,7 @@ Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
             {
                 std::scoped_lock guard(b.runtime.mutex);
                 auto c = b.runtime.campaign.get();
-                if (c && c->ready) label = c->chapter_checks(chapter);
+                if (c && c->ready) label = c->chapter_checks(chapter).text();
             }
             b.engine.set_label(result, label);
             return result;

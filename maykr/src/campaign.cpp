@@ -309,15 +309,19 @@ bool Campaign::collected(Id source) const {
     return gold_piles.contains(source) || progress.local.contains(id) || reported.contains(id);
 }
 
-std::string Campaign::chapter_checks(int number) const {
-    int found = 0, total = 0;
+std::string ChapterChecks::text() const {
+    return total ? std::format("{}/{}", found, total) : std::string{};
+}
+
+ChapterChecks Campaign::chapter_checks(int number) const {
+    ChapterChecks checks;
     const auto& chapter = catalog.chapters.at(number);
     for (Id id : chapter.locations) {
         if (id == chapter.mission_complete || !locations.contains(id)) continue;
-        ++total;
-        if (progress.local.contains(id) || reported.contains(id)) ++found;
+        ++checks.total;
+        if (progress.local.contains(id) || reported.contains(id)) ++checks.found;
     }
-    return total ? std::format("{}/{}", found, total) : std::string{};
+    return checks;
 }
 
 void Campaign::signal(const Frame& frame, const std::string& command, int spent) {
@@ -634,7 +638,7 @@ void Campaign::received(size_t index, std::string detail) {
 void Campaign::announce(const Frame& frame, Engine& engine) {
     using namespace std::chrono_literals;
     const auto now = Clock::now();
-    if (notices.empty() || now < next_notice || (!frame.playing && !goal())) return;
+    if (notices.empty() || now < next_notice || !frame.playing || !frame.hud_visible) return;
     auto item_at = [&](size_t i) -> const Item& { return catalog.items.at(progress.history.at(i).item); };
     auto current = notices.end();
     auto filler = notices.end();
@@ -671,7 +675,8 @@ void Campaign::announce(const Frame& frame, Engine& engine) {
         if (notice.copies > 1) notice.title += " x" + std::to_string(notice.copies);
         if (!applied(i)) {
             auto missing = std::ranges::find_if(item.needs, [&](const auto& name) { return !owns(name); });
-            if (missing != item.needs.end()) notice.detail = "Waiting for " + *missing;
+            if (missing != item.needs.end())
+                notice.detail = "Waiting for " + *missing;
             else if (item.family == "secret_key" && item.chapter != frame.chapter)
                 notice.detail = "Waiting for " + catalog.chapters.at(item.chapter).name;
             else if (!frame.chapter || !catalog.chapters.at(frame.chapter).slayer)
@@ -696,7 +701,7 @@ void Campaign::announce(const Frame& frame, Engine& engine) {
 void Campaign::counters(const Frame& frame, Engine& engine) {
     const auto left = deaths_left();
     if (!frame.chapter || (frame.chapter == shown_chapter && left == shown_deaths)) return;
-    engine.counters(chapter_checks(frame.chapter), left);
+    engine.counters(chapter_checks(frame.chapter).text(), left);
     shown_deaths = left;
     shown_chapter = frame.chapter;
 }

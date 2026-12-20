@@ -187,13 +187,12 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     auto perk_type_match = text.find("perks", decl_pattern, "idDeclPerk");
     auto status = text.find("statusEffect", decl_pattern, "idDeclStatusEffect");
     auto projectile = text.find("projectile", decl_pattern, "idDeclProjectile");
-    auto notification = text.find("notification", decl_pattern, "idDeclNotification2");
     auto shield_throw = text.find("shieldThrow", decl_pattern, "idDeclAbility_ShieldThrow");
     auto damage = text.find("damage", decl_pattern, "idDeclDamage");
     auto prop_item = text.find("propItem", decl_pattern, "idDeclProp_ItemPickupComponent");
     auto marker = text.find("automapProperties", decl_pattern, "idDeclAutomapProperties");
     init_use = text.find("initUse", "41 57 48 83 EC 40 48 8B 81 A8 00 00 00 4C 8B F9 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 5C 24 58 48 8B 18 4C 89 6C 24 28 4C 8B A9 00 09 00 00");
-    auto show = text.find("showNotification", "E8 ?? ?? ?? ?? 48 8B 93 48 01 00 00 48 8B C8 4C 8D 82 88 00 00 00 E8 ?? ?? ?? ?? B0 01");
+    auto hud = text.find("showHud", "48 8B CD E8 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 39 78 08 0F 84 ?? ?? ?? ?? 48 89 5C 24 50 48 89 74 24 60 4C 89 74 24 28");
     auto entity = text.find("entityDef", "4C 8D 05 ?? ?? ?? ?? 48 8D 44 24 40 C7 44 24 54 01 00 00 00 48 89 44 24 28 48 8D 15 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 44 24 58 01 00 00 00 48 8D 0D ?? ?? ?? ??", "idDeclEntityDef");
     spawn_entity = text.find("spawnEntity", "40 55 53 56 41 54 41 57 48 8D AC 24 40 FF FF FF 48 81 EC C0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 B0 00 00 00 48 8B 41 10");
     gain_status = text.find("gainStatus", "40 53 48 83 EC 20 48 83 79 20 00 48 8B D9 75 11 48 8D 0D ?? ?? ?? ?? 48 83 C4 20 5B E9");
@@ -255,7 +254,6 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     world = relative(path + 11);
     console_print = relative(path + 60);
     render_system = relative(viewport + 13);
-    draw_rect = relative(draw + 9);
     draw_string = relative(draw + 50);
     overlay_return = overlay_match + 12;
     overlay = relative(overlay_return);
@@ -293,13 +291,11 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     pin_value = relative(pin_value_match + 12);
     perk_type = relative(perk_type_match + 33);
     entity_type = relative(entity + 54);
-    notification_type = relative(notification + 33);
     throw_type = relative(shield_throw + 33);
     damage_type = relative(damage + 33);
     pickup_type = relative(prop_item + 33);
     marker_type = relative(marker + 33);
-    notification_menu = relative(show + 5);
-    show_notification = relative(show + 27);
+    show_hud = relative(hud + 15);
     status_type = relative(status + 33);
     projectile_type = relative(projectile + 33);
     speed_settings = relative(projectile_speed + 41);
@@ -462,11 +458,24 @@ std::optional<bool> Game::button_owned(Ptr widget) const {
     return model ? upgrade_owned(field(model, 0x5b0)) : std::nullopt;
 }
 
-int Game::wallet(Ptr actor, const Price& price) const {
+int Game::slot_stat(Ptr actor, const std::string& name) const {
     if (!actor) return -1;
     Stat stat{};
-    call<void>(stat_id, &stat, price.stat.c_str());
+    call<void>(stat_id, &stat, name.c_str());
     return stat.hash && stat.name ? call<int>(balance, actor, &stat) : -1;
+}
+
+Counts Game::shrine_stats() const {
+    Counts stats;
+    auto system = quest_list();
+    auto actor = system ? call<Ptr>(quest_player, system) : nullptr;
+    for (const auto& [id, price] : catalog.prices) {
+        if (price.weapon_stat.empty()) continue;
+        for (auto key : {&price.stat, &price.weapon_stat}) {
+            if (!stats.contains(*key)) stats.emplace(*key, slot_stat(actor, *key));
+        }
+    }
+    return stats;
 }
 
 #include "pickups.inl"
@@ -729,6 +738,10 @@ Frame Game::frame() {
     state.playing = player_state == 4 && !field<unsigned short>(world, 0x15d0) &&
         !field<bool>(player, 0x4170) && !field<int>(player, 0x5c08) &&
         !field<bool>(player, 0x19cd4) && !field<bool>(player, 0x37cc0) && field<bool>(player, 0x38208);
+    // match the quest tracker's inactive modes and hide behind full-screen menus
+    constexpr unsigned hidden = 0x10191488 | 0x8000;
+    const auto setting = field(show_hud);
+    state.hud_visible = setting && field<int>(setting, 8) && !(field<unsigned>(player, 0x37870 + 0x3d4) & hidden);
     if (state.playing) state.difficulty = call<int>(difficulty, map);
     if (player != previous || !state.playing) trail.clear();
     return state;
@@ -806,73 +819,60 @@ void Game::notify(const std::string& message) {
     visible_until = Clock::now() + std::chrono::seconds(8);
 }
 
-void Game::shop_labels(std::shared_ptr<const Runtime::Scouts> labels) {
+void Game::shop_labels(Runtime::Scouts labels) {
     std::scoped_lock guard(previews);
     if (labels == current_labels) return;
     // re-resolve each table because changing maps can reload the strings
     for (const auto& [key, id] : catalog.scout_strings) {
         if (!catalog.prices.contains(id)) continue;
+        const auto label = labels.find(id);
+        if (label != labels.end() && current_labels.contains(id) && current_labels.at(id) == label->second) continue;
         auto decl = call<Ptr>(find_decl, string_type, key.c_str(), 1);
         if (!decl || !field(decl, 8) || !field(decl, 0x98)) continue;
         const std::string_view path = field<const char*>(decl, 8);
         if (path.substr(0, path.find('$')) != key) continue;
         const auto languages = field<int>(decl, 0x88);
         if (languages < 1 || languages > 64) continue;
-        const auto* label = labels && labels->contains(id) ? &labels->at(id) : nullptr;
         auto& saved = descriptions[key];
-        size_t index = 0;
+        if (saved.empty()) saved.resize(languages);
+        if (saved.size() != languages) continue;
         for (int i = 0; i < languages; ++i) {
             auto lines = field(decl, 0x98) + i * 0x18;
             const int count = field<int>(lines, 8);
             if (!field(lines) || count < 1 || count > 32) continue;
-            for (int j = 0; j < count; ++j, ++index) {
-                std::atomic_ref value(field(field(lines), j * sizeof(Ptr)));
-                if (index == saved.size()) saved.emplace_back(value.load(), nullptr);
-                auto& [original, replacement] = saved[index];
-                if (replacement && value.load() != replacement) original = value.load();
-                if (label) {
-                    call<void>(intern, &replacement, j == 0 ? label->c_str() : "");
-                    value.store(replacement);
-                } else if (replacement) {
-                    value.compare_exchange_strong(replacement, original);
-                }
+            // the game joins all paragraphs in the selected language
+            std::atomic_ref value(field(field(lines), (count - 1) * sizeof(Ptr)));
+            auto& [original, replacement] = saved[i];
+            auto current = value.load();
+            if (!current) continue;
+            if (current != replacement) original = current;
+            if (label != labels.end()) {
+                auto text = std::string(reinterpret_cast<const char*>(original)) + "\n" + label->second;
+                call<void>(intern, &replacement, text.c_str());
+                value.store(replacement);
+            } else if (replacement) {
+                value.compare_exchange_strong(replacement, original);
             }
         }
     }
-    if (!labels) descriptions.clear();
+    if (labels.empty()) descriptions.clear();
     else log_line(std::format("Shrine preview: {} descriptions.", descriptions.size()));
     current_labels = std::move(labels);
-}
-
-bool Game::set_hud_text(const char* name, const std::string& value) const {
-    auto decl = call<Ptr>(find_decl, string_type, name, 1);
-    if (!decl || field<int>(decl, 0x88) != 1) return false;
-    auto values = field(decl, 0x98);
-    if (!values || field<int>(values, 8) != 1 || !field(values)) return false;
-    Ptr text = nullptr;
-    call<void>(intern, &text, value.c_str());
-    std::atomic_ref(field(field(values))).store(text);
-    return true;
 }
 
 void Game::announce(const Notice& message) {
     const auto title = message.heading();
     log_line("Item feed: " + title + " / " + message.detail);
-    auto decl = call<Ptr>(find_decl, notification_type, "archipelago/item", 1);
-    auto menu = call<Ptr>(notification_menu);
-    if (!decl || !menu || !set_hud_text("archipelago/feed_title", title) ||
-        !set_hud_text("archipelago/feed_detail", message.detail)) {
-        log_line("HUD text unavailable. Check Apply Mods.");
-        notify(title + (message.detail.empty() ? "" : "  " + message.detail));
-        return;
-    }
-    call<void>(show_notification, menu, decl, decl + 0x88);
+    std::scoped_lock guard(display);
+    feed_title = hud_line(title, 96);
+    feed_detail = hud_line(message.detail, 96);
+    feed_until = Clock::now() + std::chrono::milliseconds(2450);
 }
 
 void Game::counters(std::string checks, int deaths) {
     std::scoped_lock guard(display);
-    check_count = std::move(checks);
-    death_count = deaths ? std::format("{} DEATH{}", deaths, deaths == 1 ? "" : "S") : "";
+    check_count = checks.empty() ? "" : "Items found  " + checks;
+    death_count = deaths ? std::format("DeathLink in {} death{}", deaths, deaths == 1 ? "" : "s") : "";
 }
 
 void Game::clear_notification() {
@@ -880,40 +880,37 @@ void Game::clear_notification() {
     last_notice.clear();
     check_count.clear();
     death_count.clear();
+    feed_until = {};
     banner.clear();
     visible_until = {};
 }
 
-void Game::draw_counters(Ptr canvas) const {
+void Game::draw_hud(Ptr canvas, Clock::time_point now) const {
     const auto renderer = field(render_system);
-    if (!renderer || (check_count.empty() && death_count.empty())) return;
-    const int height = call<int>(method(renderer, 0x2e0), renderer);
-    if (height <= 0) return;
-    const float scale = height / 1440.f;
-    const float x = 64.f * scale, width = 490.f * scale, row = 54.f * scale;
-    const float y = 970.f * scale;
-    constexpr float plate[]{.012f, .035f, .046f, .72f};
-    constexpr float aqua[]{.57f, .93f, .93f, 1.f};
-    constexpr float ivory[]{1.f, .95f, .81f, 1.f};
-    const auto rows = int(!check_count.empty()) + int(!death_count.empty());
-    call<void>(draw_rect, canvas, plate, x, y, width, row * rows);
-    call<void>(draw_rect, canvas, aqua, x, y, 3.f * scale, row * rows);
-
-    auto line = [&](float top, std::string_view label, const std::string& value, float size) {
-        float cursor = x + 18.f * scale;
-        for (char c : label) {
-            const char glyph[]{c, 0};
-            const float inset = (c == 'I' || c == ' ') ? 4.f * scale : 0.f;
-            if (c != ' ') call<void>(draw_string, canvas, cursor - inset, top + 24.f * scale,
-                                     glyph, aqua, true, 2.2f * scale);
-            cursor += 22.f * scale - 2.f * inset;
-        }
-        const float right = x + width - 18.f * scale;
-        call<void>(draw_string, canvas, right - value.size() * 10.f * size * scale,
-                   top + (11.f + 6.f * size) * scale, value.c_str(), ivory, true, size * scale);
+    if (!renderer || (check_count.empty() && death_count.empty() && now >= feed_until)) return;
+    const float scale = call<int>(method(renderer, 0x2e0), renderer) / 1440.f;
+    if (scale <= 0.f) return;
+    constexpr float teal[]{.54f, .91f, .88f, .92f};
+    constexpr float pale[]{.80f, .92f, .91f, .88f};
+    constexpr float shadow[]{0.f, 0.f, 0.f, .8f};
+    auto line = [&](float x, float y, float size, const std::string& text, const float* color) {
+        if (text.empty()) return;
+        call<void>(draw_string, canvas, x + scale, y + 2.f * scale, text.c_str(), shadow, true, size);
+        call<void>(draw_string, canvas, x, y, text.c_str(), color, true, size);
     };
-    if (!check_count.empty()) line(y, "ITEMS FOUND", check_count, 3.f);
-    if (!death_count.empty()) line(y + (rows - 1) * row, "DEATHLINK IN", death_count, 2.2f);
+    const float x = 96.f * scale;
+    line(x, (death_count.empty() ? 1090.f : 1048.f) * scale, 2.15f * scale, check_count, teal);
+    line(x, 1090.f * scale, 1.95f * scale, death_count, pale);
+    if (now >= feed_until) return;
+    const float width = float(call<int>(method(renderer, 0x2d8), renderer));
+    auto centered = [&](float y, float size, const std::string& text, const float* color) {
+        if (text.empty() || width <= 0.f) return;
+        const float length = 10.f * text.size();
+        size = (std::min)(size * scale, width * .86f / length);
+        line((width - length * size) * .5f, y * scale, size, text, color);
+    };
+    centered(155.f, 2.35f, feed_title, teal);
+    centered(200.f, 2.f, feed_detail, pale);
 }
 
 void Game::paint(Ptr canvas) {
@@ -921,7 +918,7 @@ void Game::paint(Ptr canvas) {
     if (!guard || !canvas) return;
     const auto now = Clock::now();
     constexpr float shadow[]{0.f, 0.f, 0.f, 1.f};
-    if (hud_active) draw_counters(canvas);
+    if (hud_active) draw_hud(canvas, now);
     if (banner.empty() || now >= visible_until) return;
     constexpr float color[]{0.65f, 1.f, 0.86f, 1.f};
     float y = 136.f;
