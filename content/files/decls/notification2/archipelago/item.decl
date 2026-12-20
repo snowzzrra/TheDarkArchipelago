@@ -1,5 +1,5 @@
 {
-	inherit = "base/passive_tip";
+	inherit = "base/base";
 	edit = {
 		model = {
 			object = {
@@ -11,7 +11,7 @@
 			}
 		}
 		type = "ui/archipelago/feed";
-		zone = "NOTIFICATION_RIGHT";
+		zone = "NOTIFICATION_TOP";
 		screen = "NOTIFICATION_SCREEN_HUD";
 	}
 }

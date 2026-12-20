@@ -1,11 +1,6 @@
 {
-	inherit = "ui/elements/notification_tip";
+	inherit = "ui/elements/notification_template";
 	edit = {
-		deactivateOnHide = true;
-		attributes = {
-			object = {
-				zoomEnabled = false;
-			}
-		}
+		widgetStyle = "questHeader";
 	}
 }
