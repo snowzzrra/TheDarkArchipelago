@@ -1,0 +1,3 @@
+replace = [
+    ['dualUpgradeTutorialDialog = "tutorial/popup/slayer/dual_mods";', ''],
+]
