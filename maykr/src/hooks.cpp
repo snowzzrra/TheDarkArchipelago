@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <MinHook.h>
+#include <openssl/sha.h>
 #include <intrin.h>
 #include <algorithm>
 #include <condition_variable>
@@ -102,6 +103,8 @@ uint64_t steam_account() {
     auto current = user();
     return current ? id(current) : 0;
 }
+
+#include "saves.inl"
 
 struct Event {
     Frame origin;
@@ -211,11 +214,12 @@ struct Bridge {
 
     Campaign* selected(const std::string& save) const {
         auto c = runtime.campaign.get();
-        if (runtime.stopped || !c || !c->ready || save.empty()) return nullptr;
+        if (runtime.stopped || !saves.active() || !c || !c->ready || save.empty()) return nullptr;
         return c->selected(save) ? c : nullptr;
     }
 
     const char* stop_reason() const {
+        if (auto message = saves.warning.load()) return message;
         if (runtime.missing_history)
             return "Missing campaign.json. Restore the matching campaign history from backup before playing.";
         if (runtime.conflict)
@@ -241,6 +245,7 @@ struct Bridge {
                 reason = stop_reason();
                 notify = true;
             } else if (!c || !c->ready) reason = "Wait for Archipelago to finish syncing.";
+            else if (!saves.active()) reason = restart_message;
             else if (save.empty()) reason = "Could not read the campaign slot. Select the save again.";
             else if (!c->selected(save)) {
                 reason = "Open Campaign and select the Archipelago save for this room.";
@@ -275,6 +280,7 @@ struct Bridge {
 
     void update() {
         auto current = engine.frame();
+        if (current.chapter && !saves.mounted) saves.seal();
         if ((current.playing && !frame.playing) || (current.hud_visible && !frame.hud_visible) ||
             current.save != frame.save || map != engine.map)
             engine.shop_labels({});
@@ -296,14 +302,14 @@ struct Bridge {
         std::unique_lock guard(runtime.mutex, std::try_to_lock);
         if (!guard) return;
         auto c = runtime.campaign.get();
-        if (!c || !c->ready || runtime.stopped) {
+        if (!c || !c->ready || runtime.stopped || !saves.active()) {
             playing_ap = false;
             engine.hud_active = false;
             engine.set_sigil_limit(0);
             engine.set_tutorials_disabled(disable_tutorials());
             if (waiting_for_client) {
                 waiting_for_room = true;
-                engine.notify("Open DOOM The Dark Ages Client in Archipelago and connect to your slot. Maykr will retry automatically.");
+                engine.notify("Connect to your slot in the Archipelago client.");
             }
             return;
         }
@@ -388,10 +394,9 @@ struct Bridge {
 // the game's command table keeps the callbacks until process exit
 Bridge* bridge;
 
-constexpr char ap_save[] = "AUTOSAVE0";
-
 void campaign_slots(Ptr screen) {
     auto& b = *bridge;
+    saves.seal();
     std::string save;
     bool reserved = false;
     try {
@@ -399,15 +404,24 @@ void campaign_slots(Ptr screen) {
             std::scoped_lock guard(b.runtime.mutex);
             auto c = b.runtime.campaign.get();
             if (b.runtime.stopped) b.engine.notify(b.stop_reason());
+            else if (c && c->ready && !saves.active()) b.engine.notify(restart_message);
             else if (c && c->ready) {
                 reserved = !c->reserved_save().empty();
                 save = reserved ? c->reserved_save() : ap_save;
             }
             else if (!b.waiting_for_client) b.engine.notify("Archipelago is syncing. Reopen Campaign once connected.");
         }
-        if (!reserved && !save.empty() && b.engine.save_exists(save)) {
-            b.engine.notify("The Archipelago slot is occupied. Connect to its original room and restart the game.");
-            save.clear();
+        if (!save.empty()) {
+            const auto exists = b.engine.save_exists(save);
+            if (!exists) {
+                b.engine.notify("Wait for Steam, then reopen Campaign.");
+                save.clear();
+            } else if ((*exists && !reserved) || *exists == SteamFiles{}.snapshot(saves.prefix + save).empty()) {
+                saves.warning = backup_message;
+                b.runtime.fail("Campaign slot cache disagrees with Steam or the room reservation.");
+                b.engine.notify(backup_message);
+                save.clear();
+            }
         }
         b.engine.list_campaign(screen, save, b.campaign_slots);
     } catch (...) { b.runtime.fail("Cannot display the Archipelago save."); }
@@ -428,12 +442,14 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
             auto c = b.runtime.campaign.get();
             if (b.runtime.stopped) reason = b.stop_reason();
             else if (!c || !c->ready) reason = "Wait for Archipelago to connect before starting a campaign.";
+            else if (!saves.active()) reason = restart_message;
             else if (save != (c->reserved_save().empty() ? ap_save : c->reserved_save()))
                 reason = "Select the Archipelago save in Campaign.";
             else {
                 selected = b.engine.launch_option(c->room.options.at("starting_chapters").front());
                 if (!selected) reason = "Cannot find the starting chapter. Check the installed mod and catalog.";
-                else if (b.engine.occupied(menu) || b.engine.save_exists(save) || !c->reserve(save, false)) {
+                else if (b.engine.occupied(menu) || b.engine.save_exists(save).value_or(true) ||
+                         !SteamFiles{}.snapshot(saves.prefix + save).empty() || !c->reserve(save, false)) {
                     selected = nullptr;
                     reason = "This slot contains a save. Reopen Campaign and use Continue.";
                 } else {
@@ -896,11 +912,19 @@ void chapter_progress(Ptr widget) {
 Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
     auto& b = *bridge;
     auto result = b.localized(decl, text, language, variant);
-    if (b.runtime.stopped || !decl) return result;
+    if (!decl) return result;
     const char* path = *reinterpret_cast<const char**>(decl + 8);
     if (!path) return result;
     try {
         const auto name = std::string_view(path).substr(0, std::strcspn(path, "$"));
+        if (name == "ui/mainmenu/campaign_select_text_body") {
+            if (auto message = saves.warning.load()) b.engine.set_label(result, message);
+            else if (b.runtime.stopped) b.engine.set_label(result, b.stop_reason());
+            else if (b.waiting_for_client) b.engine.set_label(result, "Connect to your slot in the Archipelago client.");
+            else if (b.runtime.connected && !saves.active()) b.engine.set_label(result, restart_message);
+            return result;
+        }
+        if (b.runtime.stopped) return result;
         if (chapter_view.widget && name == "ui/mainmenu/chapter_details/completion_percent") {
             const int chapter = b.engine.menu_chapter(chapter_view.widget, chapter_view.details);
             if (!chapter) return result;
@@ -971,9 +995,17 @@ void pump(Ptr system, Ptr map) {
     b.pumping.clear();
 }
 
-void install(Bridge& b) {
+void install_save_catalog() {
+    saves.catalog = find_save_catalog();
     const auto status = MH_Initialize();
     if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) throw std::runtime_error("Cannot initialize Maykr hooks.");
+    if (MH_CreateHook(saves.catalog.enumerate, reinterpret_cast<void*>(enumerate_saves),
+                      reinterpret_cast<void**>(&saves.enumerate)) != MH_OK ||
+        MH_EnableHook(saves.catalog.enumerate) != MH_OK)
+        throw std::runtime_error("Cannot watch the first Steam save list.");
+}
+
+void install(Bridge& b) {
     auto hook = []<class T>(const char* name, Ptr address, T handler, T& original) {
         auto result = MH_CreateHook(address, reinterpret_cast<void*>(handler), reinterpret_cast<void**>(&original));
         if (result == MH_OK) result = MH_QueueEnableHook(address);
@@ -1038,9 +1070,24 @@ void start() noexcept try {
         log_line("Unsupported build. No hooks installed.");
         return;
     }
+    install_save_catalog();
     log_line("Loading catalog.json and checking signatures.");
     auto pending = std::make_unique<Bridge>();
     pending->runtime.log = log_line;
+    pending->runtime.select_save = [](const Campaign& campaign) {
+        try {
+            {
+                std::scoped_lock lock(bridge->mutex);
+                if (steam_account() != bridge->account || bridge->frame.chapter)
+                    throw std::runtime_error("Cannot switch the active Steam profile or campaign.");
+            }
+            saves.select(campaign, SteamFiles{});
+        } catch (...) {
+            if (!saves.warning.load()) saves.warning = backup_message;
+            saves.ready.notify_all();
+            throw;
+        }
+    };
     pending->runtime.submit = [](std::function<void()> job) {
         return queue_write([job = std::move(job)] {
             static std::exception_ptr failure;
