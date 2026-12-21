@@ -195,6 +195,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 const auto& history = campaign->progress.history;
                 const auto first = history.size();
                 campaign->reconcile(index, items, ap.get_checked_locations());
+                if (!verified && select_save) select_save(*campaign);
                 if (!synced && !campaign->synced())
                     log("Server restored " + std::to_string(campaign->server_items()) + " of " +
                         std::to_string(history.size()) + " campaign items. Keeping local deliveries.");
