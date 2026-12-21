@@ -79,9 +79,11 @@ void Runtime::reject(const std::string& message) {
     fail(message);
 }
 
-void Runtime::observe_scout(Id id) {
+bool Runtime::observe_scout(Id id) {
     std::scoped_lock guard(scout_mutex);
+    if (!seen_scouts.insert(id).second) return false;
     scout_views.insert(id);
+    return true;
 }
 
 void Runtime::run(const Connection& config, const fs::path& account, const std::string& ca) {
@@ -89,14 +91,14 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     std::random_device rand;
     const auto uuid = std::to_string(rand()) + "-" + std::to_string(rand());
     APClient ap(uuid, game, config.server, ca, &cache);
-    bool synced = false, verified = false, goal_sent = false;
+    bool synced = false, verified = false, goal_sent = false, subscribed = false;
     bool dirty = false, resuming = false;
     std::set<Id> offline_checks;
     size_t offline_items = 0, uploaded = 0;
     std::map<Id, NetworkItem> placements;
     std::string hints_key;
     std::optional<std::set<Id>> hinted;
-    size_t processed_views = 0;
+    bool hints_pending = false;
     std::set<Id> sent;
     std::map<std::string, double> deaths;
     Clock::time_point retry{}, sync_deadline{}, next_settings{};
@@ -114,15 +116,15 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     ap.set_socket_error_handler([&](const std::string&) { log("Connection failed. Retrying the same transport."); });
     auto disconnected = [&] {
         connected = false;
-        synced = goal_sent = false;
+        synced = goal_sent = subscribed = false;
         sent.clear();
         placements.clear();
         std::scoped_lock guard(mutex);
         if (campaign) {
             campaign->ready = verified;
-            campaign->subscribed = false;
+            campaign->online = campaign->death_armed = false;
             campaign->incoming = {};
-            campaign->outgoing = false;
+            campaign->outgoing = 0;
         }
         log("Disconnected. Checks will be saved locally.");
     };
@@ -156,17 +158,18 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             if (catalog.locations(options) != locations) return reject("Room and catalog locations do not match.");
             if (!campaign) campaign = std::make_unique<Campaign>(catalog, id, account);
             campaign->submit = submit;
+            campaign->log = log;
             resuming = !campaign->progress.history.empty();
             offline_checks = campaign->progress.pending;
             for (auto id : ap.get_checked_locations()) offline_checks.erase(id);
-            campaign->ready = false;
+            campaign->online = campaign->ready = false;
             campaign->incoming = {};
-            campaign->outgoing = false;
+            campaign->outgoing = 0;
         }
         connected = true;
         synced = false;
         hinted.reset();
-        processed_views = 0;
+        next_settings = {};
         hints_key = "_read_hints_" + std::to_string(id.team) + "_" + std::to_string(id.player);
         log("Slot connected. Syncing campaign history.");
         ap.Sync();
@@ -176,6 +179,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     ap.set_retrieved_handler(guarded([&](const std::map<std::string, Json>& keys) {
         if (!connected || hinted || !keys.contains(hints_key)) return;
         hinted.emplace();
+        hints_pending = true;
         for (const auto& hint : keys.at(hints_key))
             if (hint.at("finding_player") == campaign->room.player)
                 hinted->insert(hint.at("location").get<Id>());
@@ -190,7 +194,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         {
             std::scoped_lock guard(mutex);
             gap = (!synced && index != 0) || size_t(index) > campaign->server_items();
-            if (gap) campaign->ready = false;
+            if (gap) campaign->online = campaign->ready = false;
             else {
                 const auto& history = campaign->progress.history;
                 const auto first = history.size();
@@ -246,7 +250,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     }));
     ap.set_data_package_changed_handler([&](const Json&) { dirty = true; });
     ap.set_bounced_handler([&](const Json& packet) {
-        if (!synced || !campaign->subscribed || !packet.contains("tags") || !packet.at("tags").is_array()) return;
+        if (!synced || !subscribed || !packet.contains("tags") || !packet.at("tags").is_array()) return;
         const auto& tags = packet.at("tags");
         if (std::find(tags.begin(), tags.end(), "DeathLink") == tags.end()) return;
         if (!packet.contains("data") || !packet.at("data").is_object()) return;
@@ -259,12 +263,14 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             deaths[source] >= time) return;
         deaths[source] = time;
         std::scoped_lock guard(mutex);
+        log("Received DeathLink from " + display_name(source) + (campaign->link ? "." : " outside Slayer control."));
         if (campaign->link) campaign->incoming = Clock::now() + 5s;
     });
 
     auto record_views = guarded([&](const std::set<Id>& views) {
         std::scoped_lock guard(mutex);
         campaign->observe_scouts(views);
+        hints_pending = true;
     });
     auto update = [&] {
         ap.poll();
@@ -274,8 +280,9 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             views.swap(scout_views);
         }
         if (!views.empty() && campaign) record_views(views);
-        if (connected && !synced && !stopped && Clock::now() >= sync_deadline) {
-            ap.Sync();
+        if (connected && (!synced || !hinted) && !stopped && Clock::now() >= sync_deadline) {
+            if (!synced) ap.Sync();
+            if (!hinted) ap.Get({hints_key});
             sync_deadline = Clock::now() + 10s;
         }
         if (synced && !stopped && ap.get_state() == APClient::State::SLOT_CONNECTED) {
@@ -291,11 +298,12 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 std::scoped_lock guard(mutex);
                 auto& state = *campaign;
                 if (interval) state.set_death_interval(*interval);
+                state.online = true;
                 if (!state.persisted()) return;
-                if (hinted && processed_views != state.observed_scouts.size()) {
+                if (hinted && hints_pending) {
                     for (Id id : state.observed_scouts)
                         if (!state.collected(id) && hinted->insert(id).second) hints.push_back(id);
-                    processed_views = state.observed_scouts.size();
+                    hints_pending = false;
                 }
                 std::erase_if(offline_checks, [&](Id id) {
                     if (!state.reported.contains(id)) return false;
@@ -345,7 +353,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 }
                 goal = state.synced() && state.progress.pending.empty() && state.goal();
                 link = state.link;
-                died = std::exchange(state.outgoing, false);
+                died = state.outgoing > 0;
             }
             if (!hints.empty()) {
                 ap.LocationScouts(hints, 2);
@@ -360,15 +368,15 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 goal_sent = ap.StatusUpdate(APClient::ClientStatus::GOAL);
                 if (goal_sent) log("Sent GOAL to Archipelago.");
             }
-            if (died && campaign->subscribed)
-                ap.Bounce({{"time", ap.get_server_time()}, {"source", config.slot}}, {}, {}, {"DeathLink"});
-            if (campaign->subscribed != link) {
+            if (died && ap.Bounce({{"time", ap.get_server_time()}, {"source", config.slot}}, {}, {}, {"DeathLink"})) {
+                std::scoped_lock guard(mutex);
+                --campaign->outgoing;
+                log("Sent DeathLink.");
+            }
+            if (subscribed != link) {
                 std::list<std::string> tags{"AP"};
                 if (link) tags.emplace_back("DeathLink");
-                if (ap.ConnectUpdate(false, 0, true, tags)) {
-                    std::scoped_lock guard(mutex);
-                    campaign->subscribed = link;
-                }
+                if (ap.ConnectUpdate(false, 0, true, tags)) subscribed = link;
             }
         }
     };

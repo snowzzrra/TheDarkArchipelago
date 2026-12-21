@@ -206,7 +206,9 @@ public:
     size_t server_items() const { return server_order.size(); }
     bool synced() const { return missing.empty(); }
     bool ready = false;
-    bool link = false, subscribed = false, outgoing = false;
+    bool online = false, link = false, death_armed = false;
+    unsigned outgoing = 0;
+    std::function<void(const std::string&)> log;
     Clock::time_point incoming{};
     std::set<Id> reported;
     std::set<Id> confirmed;
@@ -226,7 +228,7 @@ public:
     void tick(const Frame& frame, Engine& engine);
     void died();
     void set_death_interval(int interval);
-    int deaths_left() const { return link && subscribed ? death_interval - deaths : 0; }
+    int deaths_left() const { return online && link ? death_interval - deaths : 0; }
     bool goal() const;
     bool accessible(int number) const;
     bool owns(std::string_view name) const { return owned.contains(name); }
@@ -293,7 +295,7 @@ struct Runtime {
     SubmitWrite submit = nullptr;
     using Scouts = std::map<Id, std::string>;
     std::atomic<std::shared_ptr<const Scouts>> scouts;
-    void observe_scout(Id id);
+    bool observe_scout(Id id);
     std::atomic_bool stopped = false, connected = false, conflict = false;
     std::atomic_bool missing_history = false;
     std::function<void(const std::string&)> log;
@@ -302,6 +304,6 @@ struct Runtime {
     void reject(const std::string& message);
 private:
     std::mutex scout_mutex;
-    std::set<Id> scout_views;
+    std::set<Id> scout_views, seen_scouts;
 };
 }

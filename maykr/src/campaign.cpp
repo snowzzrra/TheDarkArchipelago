@@ -405,6 +405,7 @@ void Campaign::end_purchase(bool paid, int balance) {
     paying = false;
     const auto [id, before] = purchase.value();
     if (paid && balance == before - catalog.prices.at(id).amount) {
+        if (log) log(std::format("Shrine debit confirmed for {}: {} -> {}.", id, before, balance));
         purchase.reset();
         record(id);
     } else if (!paid && balance == before) {
@@ -741,13 +742,19 @@ void Campaign::died() {
     in_combat = false;
     restore = true;
     shown_chapter = 0;
-    if (link && subscribed && Clock::now() >= suppress_until) {
+    if (Clock::now() < suppress_until) {
+        if (log) log("DeathLink kill confirmed. Echo suppressed.");
+    } else if (online && (death_armed || link)) {
+        if (log) log(std::format("Local death {}/{}.", deaths + 1, death_interval));
         deaths = (deaths + 1) % death_interval;
-        if (!deaths) outgoing = true;
+        if (!deaths) ++outgoing;
         if (death_interval > 1) save();
+    } else if (log) {
+        log("Local death outside active DeathLink.");
     }
+    death_armed = false;
     suppress_until = {};
-    link = false;
+    incoming = {};
 }
 
 void Campaign::tick(const Frame& frame, Engine& engine) {
@@ -760,6 +767,7 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         observed_balances.clear();
         last_chapter = frame.chapter;
         last_player = frame.player;
+        death_armed = false;
         restore = true;
         incoming = {};
         suppress_until = {};
@@ -809,6 +817,7 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     if (playable && persisted()) reconcile_credits(engine);
     last_prompt.clear();
     if (!playable) {
+        if (frame.playing) death_armed = false;
         incoming = {};
         deliver(frame, false, engine);
         if (frame.playing) counters(frame, engine);
@@ -816,6 +825,8 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         return;
     }
     link = frame.difficulty >= 0 && frame.difficulty <= 3 && room.options.at("death_link").get<bool>();
+    // a fatal hit can take control away before the death callback
+    death_armed = link && online;
     if (!link) incoming = {};
     const auto& chapter = catalog.chapters.at(frame.chapter);
     if (!chapter.missions.empty() && now >= next_mission) {
