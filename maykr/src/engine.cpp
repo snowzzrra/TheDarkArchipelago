@@ -142,6 +142,18 @@ bool supported_build() {
     return supported;
 }
 
+SaveCatalog find_save_catalog() {
+    Text text;
+    auto entry = text.find("enumerateSaves", "44 89 44 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 30 FF FF FF 48 81 EC D0 01 00 00");
+    auto filter = text.find("savePrefix", "48 8B 15 ?? ?? ?? ?? 48 8D 4D 70 E8 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 4D 70 E8 ?? ?? ?? ?? 48 8D 4D 70 E8 ?? ?? ?? ?? 48 85 DB 74 0C");
+    if (!text.valid || filter != entry + 0x2b7 || text.relative(filter + 7) != text.relative(entry + 0x33d))
+        throw std::runtime_error("Unrecognized Steam save enumeration.");
+    auto prefix = reinterpret_cast<const char**>(text.relative(filter + 7));
+    if (!prefix || !*prefix || std::strcmp(*prefix, "GAME-"))
+        throw std::runtime_error("Unexpected campaign save prefix.");
+    return {entry, prefix};
+}
+
 Game::Game(const Catalog& catalog) : catalog(catalog) {
     Text text;
     auto first_slot = text.find("campaignSlots", "48 8D 15 ?? ?? ?? ?? 49 8B CE E8 ?? ?? ?? ?? 48 8B D8 48 85 DB 74 4B 48 8B 53 28", "AUTOSAVE1");
@@ -593,12 +605,12 @@ std::string Game::selected_save(Ptr data) const {
     return slot ? save_name(field<const char*>(slot, 8)) : std::string{};
 }
 
-bool Game::save_exists(const std::string& save) const {
+std::optional<bool> Game::save_exists(const std::string& save) const {
     uint32_t user = 0;
     selected_slot(user);
-    if (!field(user_system) || !field(save_system)) return true;
+    if (!field(user_system) || !field(save_system)) return {};
     auto list = call<Ptr>(save_list, field(save_system), user);
-    if (!list || (field<int>(list, 8) && !field(list))) return true;
+    if (!list || field<int>(list, 8) < 0 || (field<int>(list, 8) && !field(list))) return {};
     for (int i = 0; i < field<int>(list, 8); ++i)
         if (save_name(field<const char*>(field(list) + size_t(i) * 0xc0, 0x70)) == save) return true;
     return false;
@@ -887,7 +899,7 @@ void Game::clear_notification() {
 
 void Game::draw_hud(Ptr canvas, Clock::time_point now) const {
     const auto renderer = field(render_system);
-    if (!renderer || (check_count.empty() && death_count.empty() && now >= feed_until)) return;
+    if (!renderer) return;
     const float scale = call<int>(method(renderer, 0x2e0), renderer) / 1440.f;
     if (scale <= 0.f) return;
     constexpr float teal[]{.54f, .91f, .88f, .92f};
@@ -898,10 +910,6 @@ void Game::draw_hud(Ptr canvas, Clock::time_point now) const {
         call<void>(draw_string, canvas, x + scale, y + 2.f * scale, text.c_str(), shadow, true, size);
         call<void>(draw_string, canvas, x, y, text.c_str(), color, true, size);
     };
-    const float x = 96.f * scale;
-    line(x, (death_count.empty() ? 1090.f : 1048.f) * scale, 2.15f * scale, check_count, teal);
-    line(x, 1090.f * scale, 1.95f * scale, death_count, pale);
-    if (now >= feed_until) return;
     const float width = float(call<int>(method(renderer, 0x2d8), renderer));
     auto centered = [&](float y, float size, const std::string& text, const float* color) {
         if (text.empty() || width <= 0.f) return;
@@ -909,6 +917,15 @@ void Game::draw_hud(Ptr canvas, Clock::time_point now) const {
         size = (std::min)(size * scale, width * .86f / length);
         line((width - length * size) * .5f, y * scale, size, text, color);
     };
+    if (!hud_active) {
+        centered(485.f, 2.35f, "ARCHIPELAGO", teal);
+        centered(536.f, 2.1f, banner, pale);
+        return;
+    }
+    const float x = 96.f * scale;
+    line(x, (death_count.empty() ? 1090.f : 1048.f) * scale, 2.15f * scale, check_count, teal);
+    line(x, 1090.f * scale, 1.95f * scale, death_count, pale);
+    if (now >= feed_until) return;
     centered(155.f, 2.35f, feed_title, teal);
     centered(200.f, 2.f, feed_detail, pale);
 }
@@ -918,7 +935,11 @@ void Game::paint(Ptr canvas) {
     if (!guard || !canvas) return;
     const auto now = Clock::now();
     constexpr float shadow[]{0.f, 0.f, 0.f, 1.f};
-    if (hud_active) draw_hud(canvas, now);
+    if (!hud_active) {
+        if (!banner.empty() && now < visible_until) draw_hud(canvas, now);
+        return;
+    }
+    if (!check_count.empty() || !death_count.empty() || now < feed_until) draw_hud(canvas, now);
     if (banner.empty() || now >= visible_until) return;
     constexpr float color[]{0.65f, 1.f, 0.86f, 1.f};
     float y = 136.f;

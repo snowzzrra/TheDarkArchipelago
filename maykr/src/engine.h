@@ -3,6 +3,11 @@
 
 namespace maykr {
 using Ptr = unsigned char*;
+struct SaveCatalog {
+    Ptr enumerate;
+    const char** prefix;
+};
+SaveCatalog find_save_catalog();
 using Command = void (*)(const struct Args*, Ptr);
 struct Args {
     int count;
@@ -43,7 +48,7 @@ public:
     Ptr continue_slot, can_continue, continue_check, slot_check;
     Ptr campaign_slots;
     void list_campaign(Ptr screen, const std::string& save, void (*populate)(Ptr));
-    bool save_exists(const std::string& save) const;
+    std::optional<bool> save_exists(const std::string& save) const;
     Ptr replay_return, replay_fallback, inventory;
     std::string selected_save(Ptr details = nullptr) const;
     Ptr campaign_menu() const;
