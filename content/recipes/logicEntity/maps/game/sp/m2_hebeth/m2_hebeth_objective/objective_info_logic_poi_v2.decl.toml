@@ -1,7 +1,15 @@
+replace = [
+    ['s1_facility_v2_game_target_relay_4"', 's1_facility_v2_game_target_relay_enable_plasma_sync"'],
+]
+
 [graph]
-remove_links = [3515325838, 3889220159, 1206911603]
+remove_links = [3515325838, 3889220159, 1206911603, 924989357]
+nodes = [
+    [2813056470, 9000, 'EntityOnActivated', 's1_facility_v2_game_target_relay_destroy_barrier_476788017'],
+]
 links = [
     [1908275746, 348904460, 1, 1573656745, 0],
+    [3148154898, 2813056470, 3, 3081670449, 0],
 ]
 redirect = [
     [2937120090, 3556660944, 3, 1862001748, 0, 2608920178, 0],
