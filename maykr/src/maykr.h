@@ -233,6 +233,8 @@ public:
     int previous_balance(const std::string& stat) const;
     int destination() const;
     const std::string& reserved_save() const { return reservation; }
+    fs::path directory() const { return file.parent_path(); }
+    bool uses_game_prefix() const { return legacy; }
     bool reserve(const std::string& native, bool occupied);
     bool selected(const std::string& native) const { return !native.empty() && native == reservation; }
 private:
@@ -242,6 +244,7 @@ private:
     std::vector<size_t> server_order;
     std::set<size_t> missing;
     std::string reservation;
+    bool legacy = false;
     void* lock = nullptr;
     std::string last_prompt;
     uintptr_t last_player = 0;
@@ -286,6 +289,7 @@ struct Runtime {
     Catalog catalog;
     std::mutex mutex;
     std::unique_ptr<Campaign> campaign;
+    std::function<void(const Campaign&)> select_save;
     SubmitWrite submit = nullptr;
     using Scouts = std::map<Id, std::string>;
     std::atomic<std::shared_ptr<const Scouts>> scouts;

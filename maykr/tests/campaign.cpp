@@ -353,7 +353,7 @@ void isolation(const fs::path& path, const fs::path& profile) {
     }
     {
         Campaign replacement(catalog, other, profile);
-        require(replacement.reserve(hebeth.save, false), "Deleted save blocked New Game.");
+        require(replacement.reserve(hebeth.save, false), "New room could not start its own save.");
     }
     {
         Campaign replacement(catalog, other, profile);
@@ -365,12 +365,8 @@ void isolation(const fs::path& path, const fs::path& profile) {
     }
     Campaign original(catalog, room, profile);
     original.reconcile(0, history, {});
-    Save save;
-    save.play(original);
-    original.signal(hebeth, "tda_finish");
-    require(save.effects.empty() && original.progress.finishing.empty() && !original.reserve(hebeth.save, true),
-            "Previous room reclaimed a reused save.");
-    bind_save(original, {"AUTOSAVE1", 2, true});
+    require(original.reserve(hebeth.save, true) && original.progress.save == hebeth.save &&
+            original.progress.next == history.size(), "Original room lost its save or delivery history.");
     require(original.progress.pending == std::set<Id>{51101002}, "Lost the original room's queue.");
 }
 

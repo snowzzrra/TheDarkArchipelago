@@ -91,20 +91,26 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
                 if (!progress.uncertain.contains(index) || target < 0 ||
                     delivery(index, progress.steps.at(index)).kind != Action::currency)
                     throw std::runtime_error("Invalid pending credit.");
-            if (!progress.save.empty()) {
-                if (owns_save(progress.save)) reservation = progress.save;
-                else if (purchase) throw CampaignConflict("Restore the save reservation for the pending Shrine payment.");
-                else progress.save.clear();
-            }
         }
-        if (progress.save.empty()) {
+        if (progress.save == "simulation") reservation = progress.save;
+        else {
+            const auto local = directory / "native.json";
+            if (fs::exists(local)) {
+                if (Json::parse(std::ifstream(local)) != identity(room))
+                    throw CampaignConflict("Unexpected owner of the room's native save.");
+                reservation = "AUTOSAVE0";
+            }
             for (char digit = '0'; digit <= '9'; ++digit) {
                 const auto name = std::string("AUTOSAVE") + digit;
-                if (owns_save(name)) {
-                    if (!reservation.empty()) throw std::runtime_error("Multiple saves reserved for this campaign.");
+                const auto path = reservation_path(name);
+                if (fs::exists(path) && Json::parse(std::ifstream(path), nullptr, false) == identity(room)) {
+                    if (!reservation.empty()) throw CampaignConflict("Multiple saves reserved for this campaign.");
                     reservation = name;
+                    legacy = true;
                 }
             }
+            if (!progress.save.empty() && progress.save != reservation)
+                throw CampaignConflict("Restore the reservation matching this campaign.");
         }
         if (!existing) {
             if (!reservation.empty())
@@ -165,20 +171,23 @@ fs::path Campaign::reservation_path(const std::string& native) const {
 
 bool Campaign::owns_save(const std::string& native) const {
     if (native == "simulation") return true;
-    const auto path = reservation_path(native);
+    const auto path = legacy ? reservation_path(native) : directory() / "native.json";
     return fs::exists(path) && Json::parse(std::ifstream(path), nullptr, false) == identity(room);
 }
 
 bool Campaign::reserve(const std::string& native, bool occupied) {
     if (occupied) return selected(native) && owns_save(native);
-    if (purchase) return false;
-    auto reserve_slot = [this, native, previous = reservation] {
-        if (native != "simulation") store(reservation_path(native), identity(room));
-        if (!previous.empty() && previous != native && previous != "simulation" && owns_save(previous))
-            fs::remove(reservation_path(previous));
-    };
-    if (submit) write = submit(std::move(reserve_slot));
-    else reserve_slot();
+    if (purchase || (!reservation.empty() && (!selected(native) || !owns_save(native)))) return false;
+    if (reservation.empty() && native != "simulation") {
+        if (native != "AUTOSAVE0") return false;
+        auto reserve_slot = [this] {
+            const auto path = directory() / "native.json";
+            if (fs::exists(path)) throw CampaignConflict("Native save already reserved.");
+            store(path, identity(room));
+        };
+        if (submit) write = submit(std::move(reserve_slot));
+        else reserve_slot();
+    }
     progress.save.clear();
     observed_balances.clear();
     reservation = native;
