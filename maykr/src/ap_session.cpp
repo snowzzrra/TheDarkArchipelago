@@ -51,10 +51,16 @@ std::string item_name(const APClient& ap, const Catalog& catalog, const NetworkI
     return display_name(ap.get_item_name(scout.item, source));
 }
 
-std::optional<int> death_interval() {
-    const auto path = local_folder() / "deathlink.json";
+std::optional<int> death_interval(const Room& room) {
+    const auto root = local_folder();
+    auto path = root / "deathlink" / component(room.seed) /
+        (std::to_string(room.team) + "-" + std::to_string(room.player) + ".json");
     std::error_code error;
-    if (!fs::exists(path, error) && !error) return 1;
+    if (!fs::exists(path, error) && !error) {
+        if (room.options.contains("deaths_before_sending")) return room.options.at("deaths_before_sending").get<int>();
+        path = root / "deathlink.json";
+        if (!fs::exists(path, error) && !error) return 1;
+    }
     std::ifstream input(path);
     if (!input) return {};
     auto value = Json::parse(input, nullptr, false);
@@ -276,7 +282,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             std::optional<int> interval;
             if (now >= next_settings && campaign->room.options.at("death_link").get<bool>()) {
                 next_settings = now + 1s;
-                interval = death_interval();
+                interval = death_interval(campaign->room);
             }
             std::list<Id> pending, hints;
             bool goal, link, died;
