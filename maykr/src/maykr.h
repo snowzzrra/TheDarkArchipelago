@@ -207,9 +207,12 @@ public:
     bool synced() const { return missing.empty(); }
     bool ready = false;
     bool online = false, link = false, death_armed = false;
-    unsigned outgoing = 0;
+    int death_difficulty = -1;
+    bool wants_death_link() const {
+        return death_difficulty >= 0 && death_difficulty <= 3 && room.options.at("death_link").get<bool>();
+    }
+    unsigned incoming = 0, outgoing = 0;
     std::function<void(const std::string&)> log;
-    Clock::time_point incoming{};
     std::set<Id> reported;
     std::set<Id> confirmed;
     std::set<Id> observed_scouts;

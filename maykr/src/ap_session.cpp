@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <format>
 #include <list>
 #include <random>
 #include <thread>
@@ -123,7 +124,6 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         if (campaign) {
             campaign->ready = verified;
             campaign->online = campaign->death_armed = false;
-            campaign->incoming = {};
             campaign->outgoing = 0;
         }
         log("Disconnected. Checks will be saved locally.");
@@ -163,7 +163,6 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             offline_checks = campaign->progress.pending;
             for (auto id : ap.get_checked_locations()) offline_checks.erase(id);
             campaign->online = campaign->ready = false;
-            campaign->incoming = {};
             campaign->outgoing = 0;
         }
         connected = true;
@@ -250,7 +249,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     }));
     ap.set_data_package_changed_handler([&](const Json&) { dirty = true; });
     ap.set_bounced_handler([&](const Json& packet) {
-        if (!synced || !subscribed || !packet.contains("tags") || !packet.at("tags").is_array()) return;
+        if (!subscribed || stopped || !packet.contains("tags") || !packet.at("tags").is_array()) return;
         const auto& tags = packet.at("tags");
         if (std::find(tags.begin(), tags.end(), "DeathLink") == tags.end()) return;
         if (!packet.contains("data") || !packet.at("data").is_object()) return;
@@ -263,8 +262,9 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             deaths[source] >= time) return;
         deaths[source] = time;
         std::scoped_lock guard(mutex);
-        log("Received DeathLink from " + display_name(source) + (campaign->link ? "." : " outside Slayer control."));
-        if (campaign->link) campaign->incoming = Clock::now() + 5s;
+        if (!campaign->wants_death_link()) return;
+        ++campaign->incoming;
+        log("Received DeathLink from " + display_name(source) + (campaign->link ? "." : ". Waiting for Slayer control."));
     });
 
     auto record_views = guarded([&](const std::set<Id>& views) {
@@ -288,12 +288,14 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         if (synced && !stopped && ap.get_state() == APClient::State::SLOT_CONNECTED) {
             const auto now = Clock::now();
             std::optional<int> interval;
-            if (now >= next_settings && campaign->room.options.at("death_link").get<bool>()) {
+            const bool enabled = campaign->room.options.at("death_link").get<bool>();
+            if (now >= next_settings && enabled) {
                 next_settings = now + 1s;
                 interval = death_interval(campaign->room);
             }
             std::list<Id> pending, hints;
             bool goal, link, died;
+            int difficulty;
             {
                 std::scoped_lock guard(mutex);
                 auto& state = *campaign;
@@ -352,7 +354,8 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                     break;
                 }
                 goal = state.synced() && state.progress.pending.empty() && state.goal();
-                link = state.link;
+                link = state.wants_death_link();
+                difficulty = state.death_difficulty;
                 died = state.outgoing > 0;
             }
             if (!hints.empty()) {
@@ -376,7 +379,11 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             if (subscribed != link) {
                 std::list<std::string> tags{"AP"};
                 if (link) tags.emplace_back("DeathLink");
-                if (ap.ConnectUpdate(false, 0, true, tags)) subscribed = link;
+                if (ap.ConnectUpdate(false, 0, true, tags)) {
+                    subscribed = link;
+                    log(std::format("DeathLink tag {} (slot option {}, difficulty {}).",
+                                    link ? "enabled" : "disabled", enabled ? "on" : "off", difficulty));
+                }
             }
         }
     };

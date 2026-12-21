@@ -754,7 +754,6 @@ void Campaign::died() {
     }
     death_armed = false;
     suppress_until = {};
-    incoming = {};
 }
 
 void Campaign::tick(const Frame& frame, Engine& engine) {
@@ -769,7 +768,6 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         last_player = frame.player;
         death_armed = false;
         restore = true;
-        incoming = {};
         suppress_until = {};
     }
     link = false;
@@ -784,7 +782,15 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         else prompt("Load " + reservation + " to play this campaign.");
         return;
     }
-    const bool playable = frame.playing && accessible(frame.chapter) && catalog.chapters.at(frame.chapter).slayer;
+    const bool active = frame.playing && accessible(frame.chapter);
+    const bool playable = active && catalog.chapters.at(frame.chapter).slayer;
+    if (active && frame.difficulty >= 0 && frame.difficulty <= 5) {
+        death_difficulty = frame.difficulty;
+        if (!wants_death_link()) {
+            death_armed = false;
+            incoming = 0;
+        }
+    }
     if (purchase && playable) {
         if (paying) return;
         const auto& price = catalog.prices.at(purchase->id);
@@ -818,23 +824,21 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
     last_prompt.clear();
     if (!playable) {
         if (frame.playing) death_armed = false;
-        incoming = {};
         deliver(frame, false, engine);
         if (frame.playing) counters(frame, engine);
         announce(frame, engine);
         return;
     }
-    link = frame.difficulty >= 0 && frame.difficulty <= 3 && room.options.at("death_link").get<bool>();
+    link = frame.difficulty == death_difficulty && wants_death_link();
     // a fatal hit can take control away before the death callback
     death_armed = link && online;
-    if (!link) incoming = {};
     const auto& chapter = catalog.chapters.at(frame.chapter);
     if (!chapter.missions.empty() && now >= next_mission) {
         missions(chapter, engine);
         next_mission = now + std::chrono::seconds(1);
     }
-    if (link && incoming > now) {
-        incoming = {};
+    if (online && link && incoming && now >= suppress_until) {
+        --incoming;
         if (engine.death(room.options.at("death_link_mode") == "hardcore"))
             suppress_until = now + std::chrono::seconds(8);
         return;
