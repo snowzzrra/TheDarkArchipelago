@@ -210,6 +210,8 @@ public:
     Clock::time_point incoming{};
     std::set<Id> reported;
     std::set<Id> confirmed;
+    std::set<Id> observed_scouts;
+    void observe_scouts(const std::set<Id>& ids);
     std::deque<Notice> notices;
     void received(size_t index, std::string detail);
     void reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked);
@@ -287,11 +289,15 @@ struct Runtime {
     SubmitWrite submit = nullptr;
     using Scouts = std::map<Id, std::string>;
     std::atomic<std::shared_ptr<const Scouts>> scouts;
+    void observe_scout(Id id);
     std::atomic_bool stopped = false, connected = false, conflict = false;
     std::atomic_bool missing_history = false;
     std::function<void(const std::string&)> log;
     void run(const Connection& config, const fs::path& account, const std::string& ca = {});
     void fail(const std::string& message);
     void reject(const std::string& message);
+private:
+    std::mutex scout_mutex;
+    std::set<Id> scout_views;
 };
 }

@@ -39,6 +39,13 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
             }
             if (!held.is_array()) throw std::runtime_error("Invalid recovery list.");
             progress = saved.get<Progress>();
+            if (saved.contains("observed_scouts")) {
+                saved.at("observed_scouts").get_to(observed_scouts);
+                for (Id id : observed_scouts)
+                    if (!locations.contains(id) || !std::ranges::any_of(catalog.scout_strings,
+                            [id](const auto& entry) { return entry.second == id; }))
+                        throw std::runtime_error("Invalid scout history.");
+            }
             if (saved.contains("gold_piles")) saved.at("gold_piles").get_to(gold_piles);
             for (Id pile : gold_piles)
                 if (!catalog.pile_groups.contains(pile) || !locations.contains(catalog.pile_groups.at(pile)))
@@ -130,9 +137,11 @@ bool Campaign::persisted() const {
 
 void Campaign::save() {
     auto snapshot = [file = file, room = identity(room), progress = progress, order = check_order, piles = gold_piles,
+                     observed = observed_scouts,
                      purchase = purchase, deaths = deaths, interval = death_interval, targets = credit_targets] {
         Json saved = progress;
         saved["check_order"] = order;
+        if (!observed.empty()) saved["observed_scouts"] = observed;
         if (!piles.empty()) saved["gold_piles"] = piles;
         if (purchase) saved["purchase"] = *purchase;
         if (deaths) {
@@ -181,6 +190,13 @@ void Campaign::confirm(const Frame& frame) {
     if (!ready || !progress.save.empty() || !selected(frame.save) || !accessible(frame.chapter)) return;
     progress.save = frame.save;
     save();
+}
+
+void Campaign::observe_scouts(const std::set<Id>& ids) {
+    const auto before = observed_scouts.size();
+    for (Id id : ids)
+        if (locations.contains(id) && !collected(id)) observed_scouts.insert(id);
+    if (observed_scouts.size() != before) save();
 }
 
 void Campaign::acknowledge(const std::set<Id>& checked) {
