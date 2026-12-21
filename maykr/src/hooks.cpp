@@ -920,12 +920,16 @@ Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
         }
         const auto& names = b.runtime.catalog.scout_strings;
         auto match = names.find(name);
-        if (match == names.end() || b.runtime.catalog.prices.contains(match->second)) return result;
+        if (match == names.end() || !result) return result;
         auto labels = b.runtime.scouts.load();
-        if (labels) {
-            auto label = labels->find(match->second);
-            if (label != labels->end()) b.engine.append_scout(result, label->second);
-        }
+        if (!labels) return result;
+        auto label = labels->find(match->second);
+        if (label == labels->end()) return result;
+        const auto& [id, reward] = *label;
+        // the Shrine prepares all descriptions before the panel requests one
+        if (!b.runtime.catalog.prices.contains(id)) b.engine.append_scout(result, reward);
+        const auto line = *reinterpret_cast<const char**>(result);
+        if (line && std::string_view(line).ends_with(reward)) b.runtime.observe_scout(id);
     } catch (...) { log_line("Cannot format a scout label."); }
     return result;
 }
