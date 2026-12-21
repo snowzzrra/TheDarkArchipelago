@@ -73,6 +73,11 @@ void Runtime::reject(const std::string& message) {
     fail(message);
 }
 
+void Runtime::observe_scout(Id id) {
+    std::scoped_lock guard(scout_mutex);
+    scout_views.insert(id);
+}
+
 void Runtime::run(const Connection& config, const fs::path& account, const std::string& ca) {
     Cache cache(account.parent_path() / "cache");
     std::random_device rand;
@@ -83,6 +88,9 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     std::set<Id> offline_checks;
     size_t offline_items = 0, uploaded = 0;
     std::map<Id, NetworkItem> placements;
+    std::string hints_key;
+    std::optional<std::set<Id>> hinted;
+    size_t processed_views = 0;
     std::set<Id> sent;
     std::map<std::string, double> deaths;
     Clock::time_point retry{}, sync_deadline{}, next_settings{};
@@ -151,9 +159,20 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         }
         connected = true;
         synced = false;
+        hinted.reset();
+        processed_views = 0;
+        hints_key = "_read_hints_" + std::to_string(id.team) + "_" + std::to_string(id.player);
         log("Slot connected. Syncing campaign history.");
         ap.Sync();
+        ap.Get({hints_key});
         sync_deadline = Clock::now() + 10s;
+    }));
+    ap.set_retrieved_handler(guarded([&](const std::map<std::string, Json>& keys) {
+        if (!connected || hinted || !keys.contains(hints_key)) return;
+        hinted.emplace();
+        for (const auto& hint : keys.at(hints_key))
+            if (hint.at("finding_player") == campaign->room.player)
+                hinted->insert(hint.at("location").get<Id>());
     }));
     ap.set_items_received_handler(guarded([&](const std::list<NetworkItem>& batch) {
         if (!connected) return;
@@ -236,8 +255,18 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         if (campaign->link) campaign->incoming = Clock::now() + 5s;
     });
 
+    auto record_views = guarded([&](const std::set<Id>& views) {
+        std::scoped_lock guard(mutex);
+        campaign->observe_scouts(views);
+    });
     auto update = [&] {
         ap.poll();
+        std::set<Id> views;
+        {
+            std::scoped_lock guard(scout_mutex);
+            views.swap(scout_views);
+        }
+        if (!views.empty() && campaign) record_views(views);
         if (connected && !synced && !stopped && Clock::now() >= sync_deadline) {
             ap.Sync();
             sync_deadline = Clock::now() + 10s;
@@ -249,13 +278,18 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 next_settings = now + 1s;
                 interval = death_interval();
             }
-            std::list<Id> pending;
+            std::list<Id> pending, hints;
             bool goal, link, died;
             {
                 std::scoped_lock guard(mutex);
                 auto& state = *campaign;
                 if (interval) state.set_death_interval(*interval);
                 if (!state.persisted()) return;
+                if (hinted && processed_views != state.observed_scouts.size()) {
+                    for (Id id : state.observed_scouts)
+                        if (!state.collected(id) && hinted->insert(id).second) hints.push_back(id);
+                    processed_views = state.observed_scouts.size();
+                }
                 std::erase_if(offline_checks, [&](Id id) {
                     if (!state.reported.contains(id)) return false;
                     state.confirmed.erase(id);
@@ -305,6 +339,10 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 goal = state.synced() && state.progress.pending.empty() && state.goal();
                 link = state.link;
                 died = std::exchange(state.outgoing, false);
+            }
+            if (!hints.empty()) {
+                ap.LocationScouts(hints, 2);
+                for (Id id : hints) log("Requested hint for " + std::to_string(id) + ".");
             }
             if (!pending.empty()) {
                 const bool sent_checks = ap.LocationChecks(pending);
