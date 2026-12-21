@@ -189,6 +189,7 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     tutorials_enabled = text.find("tutorialOption", "40 57 48 83 EC 50 48 8B F9 48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 84 ?? ?? ?? ?? 48 8B 01 FF 50 48 83 F8 02");
     settings_view = text.find("settingsView", "48 83 EC 28 4C 8B 41 28 4D 85 C0 74 05 4D 8B 40 08 90 4D 8B 80 90 01 00 00 4D 85 C0 74 26 41 8B 40 04 90 85 C0 74 1D");
     auto settings = text.find("settingsGame", "C6 43 15 01 48 8D 05 ?? ?? ?? ?? 48 89 03 33 FF C7 43 28 01 01 01 00 4C 8B C3 C7 43 2C 01 01 00 01");
+    paragraphs = text.find("paragraphs", "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 48 8B 15 ?? ?? ?? ?? 48 8D 4C 24 40 48 8B 12 E8 ?? ?? ?? ?? 4C 8B C3 48 8D 54 24 40");
     localized = text.find("localized", "40 53 55 56 57 48 81 EC 88 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 8B F1 49 63 E9 48 8B 0D ?? ?? ?? ?? 49 8B D8 48 8B FA 83 79 08 00 74 1E 48 8D 15 ?? ?? ?? ?? 48 8D 4C 24 20 E8 ?? ?? ?? ??");
     noclip = text.find("noclip", "48 89 5C 24 08 57 48 83 EC 20 48 8B 02 48 8B CA 48 8B DA FF 90 90 03 00 00 48 8B C8 E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 ?? 80 B8 C8 08 00 00 00");
     logic = text.find("logic", "40 57 B8 40 40 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 40 00 00 48 8B 05 ?? ?? ?? ?? 49 8B F8 83 78 08 00 0F 84 ?? ?? ?? ??");
@@ -224,6 +225,7 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     active_perk = text.find("activePerk", "4C 8B C2 48 85 D2 74 2B 48 63 51 78 33 C0 85 D2 7E 21 48 8B 49 70");
     auto life_item_match = text.find("life", "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 83 78 08 00 7E ?? E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? 33 C0");
     add_life = text.find("addLife", "48 89 5C 24 10 48 89 6C 24 18 56 48 83 EC 20 48 8B 41 38 48 8B D9 41 0F B6 E8 8B F2 48 8B 08 48 8B 01 FF 90 C0 04 00 00");
+    player_killed = text.find("playerKilled", "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 56 41 57 48 8B EC 48 83 EC 70 48 8B 81 A8 00 00 00 48 8B F9 C6 81 C3 2D 00 00 01");
     can_revive = text.find("canRevive", "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 20 48 8B 41 38 48 8B E9 45 0F B6 E0 4C 8B FA 4C 8B 30 49 8B CE 49 8B 06 FF 90 C0 04 00 00");
     pickup = text.find("pickup", "40 55 53 56 57 41 54 41 55 41 57 48 8D AC 24 30 FF FF FF 48 81 EC D0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 C8 00 00 00 48 8B 81 A8 00 00 00 4C 8B E2");
     absorb_damage = text.find("absorbDamage", "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 B8 48 81 EC 48 01 00 00 0F 29 70 A8 0F 29 78 98 44 0F 29 40 88");
@@ -731,7 +733,6 @@ Frame Game::frame() {
     const auto previous = player;
     Frame state;
     state.save = selected_save();
-    player_state = 0;
     player = nullptr;
     map = field(world, 0x48);
     if (field<int>(world, 0x40) != 2 || !map) {
@@ -745,9 +746,9 @@ Frame Game::frame() {
     player = call<Ptr>(method(map, 0x4c0), map);
     if (!player || !field(player, 0x5860)) return state;
     state.player = reinterpret_cast<uintptr_t>(player);
-    player_state = field<int>(field(player, 0x5860), 12);
+    const int player_state = field<int>(field(player, 0x5860), 12);
     if (player_state != 4) remote_death = nullptr;
-    state.playing = player_state == 4 && !field<unsigned short>(world, 0x15d0) &&
+    state.playing = player_state == 4 && !field<bool>(player, 0x2dc3) && !field<unsigned short>(world, 0x15d0) &&
         !field<bool>(player, 0x4170) && !field<int>(player, 0x5c08) &&
         !field<bool>(player, 0x19cd4) && !field<bool>(player, 0x37cc0) && field<bool>(player, 0x38208);
     // match the quest tracker's inactive modes and hide behind full-screen menus
@@ -775,6 +776,17 @@ bool Game::completed(const std::string& id) const {
             return field<int>(quest, 0x10) == 4;
     }
     return false;
+}
+
+Ptr Game::last_paragraph(Ptr list) {
+    if (!list || !field(list)) return nullptr;
+    const int count = field<int>(list, 8);
+    if (count < 1 || count > 32) return nullptr;
+    for (int i = count - 1; i >= 0; --i) {
+        auto entry = field(list) + i * sizeof(Ptr);
+        if (auto text = field<const char*>(entry); text && *text) return entry;
+    }
+    return nullptr;
 }
 
 void Game::append_scout(Ptr text, const std::string& reward) const {
@@ -850,10 +862,9 @@ void Game::shop_labels(Runtime::Scouts labels) {
         if (saved.size() != languages) continue;
         for (int i = 0; i < languages; ++i) {
             auto lines = field(decl, 0x98) + i * 0x18;
-            const int count = field<int>(lines, 8);
-            if (!field(lines) || count < 1 || count > 32) continue;
-            // the game joins all paragraphs in the selected language
-            std::atomic_ref value(field(field(lines), (count - 1) * sizeof(Ptr)));
+            auto entry = last_paragraph(lines);
+            if (!entry) continue;
+            std::atomic_ref value(field(entry));
             auto& [original, replacement] = saved[i];
             auto current = value.load();
             if (!current) continue;
@@ -1159,14 +1170,19 @@ bool Game::death(bool hardcore) {
         const int count = life ? call<int>(method(life, 0x168), life) : 0;
         if (count > 0) {
             call<void>(method(life, 0x180), life, count - 1, true);
-            if (call<int>(method(life, 0x168), life) != count - 1)
+            if (call<int>(method(life, 0x168), life) == count - 1) {
+                log_line("DeathLink consumed a Life Sigil.");
+            } else {
+                log_line("DeathLink could not consume a Life Sigil.");
                 notify("Could not consume a Life Sigil. Check your save.");
+            }
             return false;
         }
     } else {
         deadline = GetTickCount64() + 1000;
         remote_death = map + 0x560dd8;
     }
+    log_line(hardcore ? "Hardcore DeathLink requested kill." : "Soft DeathLink requested kill without a Life Sigil.");
     call<void>(dispatch, system, "kill", map);
     return true;
 }

@@ -18,7 +18,7 @@ class Game final : public Engine {
 public:
     explicit Game(const Catalog& catalog);
     Ptr pump, execute_args, logic, pickup, charge_target, can_revive, reward_user, purchase_return;
-    Ptr projectile_speed;
+    Ptr projectile_speed, player_killed, paragraphs;
     std::atomic<float> tempo = 1.f;
     Ptr purchase;
     Ptr armory_rows, perk_index, armory_return, upgrade_button, upgrade_panel, panel_quest, panel_return;
@@ -31,6 +31,7 @@ public:
     int menu_chapter(Ptr widget, bool details) const;
     void set_label(Ptr text, const std::string& label) const;
     void show_tutorial_option(Ptr dataset, Ptr view, bool disabled);
+    static Ptr last_paragraph(Ptr list);
     void append_scout(Ptr text, const std::string& reward) const;
     void test_command(std::string_view name);
     void shop_labels(Runtime::Scouts labels);
@@ -91,7 +92,6 @@ public:
     int settled_balance(const Action& action) override;
     bool restore(const Action& action) override;
     bool death(bool hardcore) override;
-    int player_state = 0;
     Ptr map = nullptr;
 private:
     const Catalog& catalog;

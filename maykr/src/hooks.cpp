@@ -109,6 +109,7 @@ uint64_t steam_account() {
 struct Event {
     Frame origin;
     std::string command;
+    bool death = false;
 };
 
 struct ChapterAccess {
@@ -127,6 +128,8 @@ struct Bridge {
     Runtime runtime{executable().parent_path() / "catalog.json"};
     Game engine{runtime.catalog};
     Localized localized;
+    int (*paragraphs)(Ptr, Ptr);
+    void (*player_killed)(Ptr);
     Tutorials tutorials;
     Descriptor settings_view;
     std::atomic_bool playing_ap = false;
@@ -169,7 +172,6 @@ struct Bridge {
     Ptr map = nullptr;
     Frame frame;
     uint64_t account = 0;
-    int previous_state = 0;
     Clock::time_point next_finish{};
     std::set<std::string> test_commands;
     std::optional<ResumeRequest> pending_resume;
@@ -290,7 +292,6 @@ struct Bridge {
             std::scoped_lock guard(mutex);
             if (current.save != frame.save) engine.clear_notification();
             if (map != engine.map || current.save != frame.save) {
-                previous_state = 0;
                 test_commands.clear();
                 environment_only = nullptr;
             }
@@ -332,6 +333,10 @@ struct Bridge {
                 log_line("Ignored command for an unselected save: " + event.command);
                 continue;
             }
+            if (event.death) {
+                if (event.origin.save == c->progress.save) c->died();
+                continue;
+            }
             if (event.command == "noclip" || event.command == "notarget" || event.command == "killai") {
                 if (current.save == event.origin.save && current.chapter == event.origin.chapter &&
                     (!event.origin.player || !current.player || current.player == event.origin.player)) {
@@ -366,10 +371,7 @@ struct Bridge {
                 });
                 if (done != pending.end()) c->finish(*done);
             }
-            if ((engine.player_state == 6 || engine.player_state == 7) &&
-                previous_state != 6 && previous_state != 7) c->died();
         }
-        previous_state = engine.player_state;
         const bool linking = c->progress.save.empty();
         c->tick(current, engine);
         engine.hud_active = current.playing && current.hud_visible && playing_ap && current.save == c->progress.save;
@@ -800,20 +802,21 @@ bool purchase(Ptr request) {
     auto& b = *bridge;
     if (!request) return b.purchase(request);
     const Price* price = nullptr;
+    Id id = 0;
     Ptr actor = nullptr;
     int before = -1;
     try {
         const auto command = b.engine.identify_purchase(request, actor);
         if (command.empty()) return b.purchase(request);
         if (b.runtime.stopped) return false;
-        const auto id = b.runtime.catalog.checks.at({0, command});
+        id = b.runtime.catalog.checks.at({0, command});
         price = &b.runtime.catalog.prices.at(id);
         before = b.engine.slot_stat(actor, price->stat);
         std::unique_lock campaign_lock(b.runtime.mutex);
         std::unique_lock frame_lock(b.mutex);
         auto c = b.selected(b.frame.save);
         if (!c || !c->begin_purchase(b.frame, id, before)) {
-            log_line(std::format("Shrine refused {}. Balance {}, cost {}.", command, before, price->amount));
+            log_line(std::format("Shrine refused {}. Balance {}, cost {}.", id, before, price->amount));
             return false;
         }
         auto pending = c->pending_write();
@@ -830,8 +833,8 @@ bool purchase(Ptr request) {
         const int after = b.engine.slot_stat(actor, price->stat);
         std::scoped_lock guard(b.runtime.mutex);
         b.runtime.campaign->end_purchase(paid, after);
-        log_line(std::format("Shrine {} -{}: {} -> {}.", price->stat, price->amount, before, after));
-        if (paid && after != before - price->amount) log_line("Shrine debit mismatch. Check withheld.");
+        if (paid && after != before - price->amount)
+            log_line(std::format("Awaiting Shrine debit for {}. {} {} -> {}, cost {}.", id, price->stat, before, after, price->amount));
     } catch (...) { b.runtime.fail("Cannot verify the Shrine payment."); }
     return paid;
 }
@@ -909,6 +912,37 @@ void chapter_progress(Ptr widget) {
     chapter_view = previous;
 }
 
+void show_scout(std::string_view name, Ptr text, std::string_view source) {
+    auto& b = *bridge;
+    const auto& names = b.runtime.catalog.scout_strings;
+    auto match = names.find(name);
+    if (match == names.end() || !text) return;
+    auto labels = b.runtime.scouts.load();
+    if (!labels) return;
+    auto label = labels->find(match->second);
+    if (label == labels->end()) return;
+    const auto& [id, reward] = *label;
+    const auto& line = *reinterpret_cast<const char**>(text);
+    if (!line || reward.empty()) return;
+    if (!b.runtime.catalog.prices.contains(id) && std::string_view(line).find(reward) == std::string_view::npos)
+        b.engine.append_scout(text, reward);
+    if (line && std::string_view(line).find(reward) != std::string_view::npos && b.runtime.observe_scout(id))
+        b.runtime.log(std::format("Observed reward for {} via {} ({}).", id, source, name));
+}
+
+int paragraphs(Ptr decl, Ptr list) {
+    auto& b = *bridge;
+    const int count = b.paragraphs(decl, list);
+    if (!b.playing_ap || b.runtime.stopped || !decl || !list || count < 1 || count > 32) return count;
+    try {
+        const auto path = *reinterpret_cast<const char**>(decl + 8);
+        // the widget gets a copy of the selected language's paragraphs
+        if (path && *reinterpret_cast<int*>(list + 8) == count)
+            show_scout(std::string_view(path).substr(0, std::strcspn(path, "$")), Game::last_paragraph(list), "paragraphs");
+    } catch (...) { log_line("Cannot format scout paragraphs."); }
+    return count;
+}
+
 Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
     auto& b = *bridge;
     auto result = b.localized(decl, text, language, variant);
@@ -942,18 +976,7 @@ Ptr localized(Ptr decl, Ptr text, Ptr language, int variant) {
                 b.engine.append_scout(result, "Archipelago");
             return result;
         }
-        const auto& names = b.runtime.catalog.scout_strings;
-        auto match = names.find(name);
-        if (match == names.end() || !result) return result;
-        auto labels = b.runtime.scouts.load();
-        if (!labels) return result;
-        auto label = labels->find(match->second);
-        if (label == labels->end()) return result;
-        const auto& [id, reward] = *label;
-        // the Shrine prepares all descriptions before the panel requests one
-        if (!b.runtime.catalog.prices.contains(id)) b.engine.append_scout(result, reward);
-        const auto line = *reinterpret_cast<const char**>(result);
-        if (line && std::string_view(line).ends_with(reward)) b.runtime.observe_scout(id);
+        show_scout(name, result, "localized");
     } catch (...) { log_line("Cannot format a scout label."); }
     return result;
 }
@@ -964,6 +987,18 @@ void overlay(Ptr canvas) {
         catch (...) { bridge->runtime.fail("Could not draw the notification."); }
     }
     bridge->overlay(canvas);
+}
+
+void player_killed(Ptr actor) {
+    auto& b = *bridge;
+    try {
+        if (actor && !actor[0x2dc3] && b.playing_ap && !b.runtime.stopped) {
+            std::scoped_lock guard(b.mutex);
+            if (b.frame.player == reinterpret_cast<uintptr_t>(actor))
+                b.events.push_back({b.frame, {}, true});
+        }
+    } catch (...) { b.runtime.fail("Cannot queue the player death."); }
+    b.player_killed(actor);
 }
 
 bool revive(Ptr manager, Ptr damage, bool preview) {
@@ -1016,6 +1051,7 @@ void install(Bridge& b) {
     hook("settingsView", b.engine.settings_view, settings_view, b.settings_view);
     hook("tutorialOption", b.engine.tutorials_enabled, tutorials, b.tutorials);
     hook("localized", b.engine.localized, localized, b.localized);
+    hook("paragraphs", b.engine.paragraphs, paragraphs, b.paragraphs);
     hook("pump", b.engine.pump, pump, b.original);
     hook("executeArgs", b.engine.execute_args, execute_args, b.execute_args);
     hook("logic", b.engine.logic, node, b.execute);
@@ -1033,6 +1069,7 @@ void install(Bridge& b) {
     hook("absorbDamage", b.engine.absorb_damage, absorb_damage, b.absorb_damage);
     hook("chargeTarget", b.engine.charge_target, charge_target, b.charge_target);
     hook("projectileSpeed", b.engine.projectile_speed, projectile_speed, b.projectile_speed);
+    hook("playerKilled", b.engine.player_killed, player_killed, b.player_killed);
     hook("canRevive", b.engine.can_revive, revive, b.can_revive);
     hook("overlay", b.engine.overlay, overlay, b.overlay);
     hook("campaignSlots", b.engine.campaign_slots, campaign_slots, b.campaign_slots);
