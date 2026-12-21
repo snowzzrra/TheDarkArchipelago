@@ -1,0 +1,20 @@
+replace = [
+    ['item = "weapon/slayer/charged_melee/cm_gauntlet";', '''
+item = "weapon/slayer/charged_melee/cm_gauntlet";
+onFailure = {
+    command = {
+        className = "idUICommand_HasInventoryItem";
+        object = {
+            item = "weapon/slayer/charged_melee/flail";
+            onFailure = {
+                command = {
+                    className = "idUICommand_HasInventoryItem";
+                    object = {
+                        item = "weapon/slayer/charged_melee/cm_mace";
+                    }
+                }
+            }
+        }
+    }
+}'''],
+]
