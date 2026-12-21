@@ -31,6 +31,8 @@ if(CMAKE_GENERATOR MATCHES "Ninja")
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/maykr.h")
     set_property(SOURCE src/engine.cpp src/hooks.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine.h")
+    set_property(SOURCE src/hooks.cpp
+        APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/saves.inl")
     set_property(SOURCE src/engine.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pickups.inl" "${CMAKE_CURRENT_SOURCE_DIR}/src/combat.inl")
     set_property(SOURCE tools/stage_logo.cpp tools/atlan_banks.cpp
@@ -48,7 +50,7 @@ add_library(minhook STATIC ${mh}/src/buffer.c ${mh}/src/hook.c
     ${mh}/src/trampoline.c ${mh}/src/hde/hde64.c)
 target_include_directories(minhook PUBLIC ${mh}/include)
 add_library(winmm SHARED bootstrap/proxy.cpp src/engine.cpp src/hooks.cpp)
-target_link_libraries(winmm PRIVATE maykr minhook)
+target_link_libraries(winmm PRIVATE maykr minhook OpenSSL::Crypto)
 add_executable(maykr-client tools/client.cpp)
 target_link_libraries(maykr-client PRIVATE maykr)
 add_executable(StageLogo tools/stage_logo.cpp tools/atlan_banks.cpp tools/logo_decls.rc)
