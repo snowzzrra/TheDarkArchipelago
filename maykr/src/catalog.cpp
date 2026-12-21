@@ -239,6 +239,11 @@ std::set<Id> Catalog::locations(const Json& slot) const {
     const auto starts = slot.at("starting_chapters").get<std::set<int>>();
     const auto order = slot.at("chapter_order").get<std::string>();
     const auto mode = slot.at("death_link_mode").get<std::string>();
+    if (slot.contains("deaths_before_sending")) {
+        const auto& interval = slot.at("deaths_before_sending");
+        if (!interval.is_number_integer() || interval < 1 || interval > 99)
+            throw std::runtime_error("Invalid DeathLink interval.");
+    }
     const auto piles = slot.value("gold_pile_checks", "individual");
     if (slot.contains("max_life_sigils")) {
         const auto& limit = slot.at("max_life_sigils");
