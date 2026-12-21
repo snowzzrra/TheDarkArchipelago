@@ -1,3 +1,4 @@
 replace = [
     ['dualUpgradeTutorialDialog = "tutorial/popup/slayer/dual_mods";', ''],
+    ['weaponMasteryDialog = "tutorial/popup/slayer/mastery_challenge_unlock";', ''],
 ]
