@@ -36,8 +36,8 @@ public:
     void test_command(std::string_view name);
     void shop_labels(Runtime::Scouts labels);
     std::atomic_bool hud_active = false;
-    bool compile_graph(Ptr decls) const;
-    std::atomic_bool randomize_keys = false;
+    void prepare_pickups(const Campaign& campaign);
+    Ptr graph_descriptor(Ptr decls, Ptr (*lookup)(Ptr)) const;
     Ptr init_use;
     void prepare_key(Ptr prop) const;
     Ptr absorb_damage;
@@ -95,6 +95,7 @@ public:
     Ptr map = nullptr;
 private:
     const Catalog& catalog;
+    std::atomic_bool randomize_keys = false, shield_pod_used = false, accelerator_used = false;
     Ptr system = nullptr, world, player = nullptr;
     Ptr physics_origin, entity_origin, can_touch, usable, marker_state;
     Ptr pickup_map = nullptr, pickup_player = nullptr;

@@ -255,7 +255,7 @@ struct Bridge {
             } else if (!chapter) reason = "This map is unavailable. Select a chapter from this room.";
             else if (!c->accessible(chapter)) reason = "Chapter locked. Select an unlocked chapter for this room.";
             else {
-                if (!button) engine.randomize_keys = c->room.options.value("add_secret_keys_to_pool", true);
+                if (!button) engine.prepare_pickups(*c);
                 result.open = true;
                 result.finished = c->progress.finished.contains(chapter);
                 result.next = chapter == c->destination();
@@ -348,6 +348,7 @@ struct Bridge {
                     (c->progress.finishing.contains(current.chapter) || c->progress.finished.contains(current.chapter));
             } else {
                 c->signal(event.origin, event.command);
+                if (event.origin.chapter == 2 && event.command.starts_with("tda_check ")) engine.prepare_pickups(*c);
                 auto check = runtime.catalog.checks.find({
                     event.command.starts_with("tda_check ") ? event.origin.chapter : 0, event.command});
                 if (check != runtime.catalog.checks.end()) {
@@ -456,7 +457,7 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
                     reason = "This slot contains a save. Reopen Campaign and use Continue.";
                 } else {
                     reservation = c->pending_write();
-                    b.engine.randomize_keys = c->room.options.value("add_secret_keys_to_pool", true);
+                    b.engine.prepare_pickups(*c);
                 }
             }
         }
@@ -660,11 +661,11 @@ void execute_args(Ptr system, const Args* args, Ptr source) {
 }
 
 Ptr find_graph(Ptr decls) {
-    return bridge->engine.compile_graph(decls) ? nullptr : bridge->find_graph(decls);
+    return bridge->engine.graph_descriptor(decls, bridge->find_graph);
 }
 
 Ptr load_graph(Ptr decls) {
-    return bridge->engine.compile_graph(decls) ? nullptr : bridge->load_graph(decls);
+    return bridge->engine.graph_descriptor(decls, bridge->load_graph);
 }
 
 void node(Ptr first, Ptr second, Ptr context) {

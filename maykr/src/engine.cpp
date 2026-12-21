@@ -337,13 +337,26 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     sigil_setting = relative(sigils + 0x97);
 }
 
-bool Game::compile_graph(Ptr decls) const {
+void Game::prepare_pickups(const Campaign& campaign) {
+    randomize_keys = campaign.room.options.value("add_secret_keys_to_pool", true);
+    shield_pod_used = campaign.collected(catalog.checks.at({2, "tda_check tutorial4_target_relay_got_shield_throw"}));
+    accelerator_used = campaign.collected(catalog.checks.at({2, "tda_check s1_facility_v2_game_target_relay_got_plasma_accelerator"}));
+}
+
+Ptr Game::graph_descriptor(Ptr decls, Ptr (*lookup)(Ptr)) const {
     // the descriptor key uses decl names, so an edited graph can still load vanilla bytecode
     for (int i = 0; i < 8; ++i) {
         auto decl = field(decls, i * sizeof(Ptr));
         const auto path = decl ? field<const char*>(decl, 8) : nullptr;
         if (!path) continue;
         const std::string_view name = path;
+        // the vanilla inventory branches can skip an interaction only after its AP check
+        if ((name == "maps/game/sp/m2_hebeth/m2_hebeth_s1_facility_v2_game/game_info_logic_starting_area" && shield_pod_used) ||
+            (name == "maps/game/sp/m2_hebeth/m2_hebeth_s1_facility_v2_game/game_info_logic_1" && accelerator_used)) {
+            const auto descriptor = lookup(decls);
+            log_line(std::format("Collected pickup, vanilla descriptor {}: {}", descriptor ? "found" : "missing", name));
+            return descriptor;
+        }
         if (name == "gameplay/level_transition" || name == "gameplay/progression/mobile_armament_pod_class" ||
             name.starts_with("maps/game/sp/m1_intro/") || name.starts_with("maps/game/sp/m2_hebeth/") ||
             name.starts_with("maps/game/sp/m2b_hebeth_atlan/") ||
@@ -353,10 +366,10 @@ bool Game::compile_graph(Ptr decls) const {
             if (name.ends_with("/objective_info_logic_quest") || name.ends_with("/objective_info_logic_1") ||
                 name.ends_with("/game_info_logic_starting_area") || name.ends_with("/___logic_mobile_armament_pod______"))
                 log_line(std::format("Compiling logic from decl: {}", name));
-            return true;
+            return nullptr;
         }
     }
-    return false;
+    return lookup(decls);
 }
 
 bool Game::accepts(Ptr instance) const {
