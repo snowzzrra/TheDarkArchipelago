@@ -37,6 +37,11 @@ def destinations(extract, chapters):
         names = set(re.findall(r'^\s*checkpointName = "([\w.-]+)";', text, re.M))
         if start not in names:
             raise ValueError(f"Missing initial checkpoint {start} in {path.name}.")
+        if "checkpoints" in chapter:
+            allowed = set(chapter["checkpoints"])
+            if not allowed <= names or start not in allowed:
+                raise ValueError(f"Invalid checkpoints for chapter {number}.")
+            names = allowed
         names.remove(start)
         targets = {loc.get("spawn") or loc.get("source") or loc["entity"]: loc["id"]
                    for loc in chapter["locations"] if "entity" in loc}
@@ -45,7 +50,7 @@ def destinations(extract, chapters):
             if match[1] not in targets:
                 continue
             entity = text[match.end():text.index("\n\t}", match.end())]
-            pos = re.search(r"spawnPosition = \{([^}]+)}", entity)
+            pos = re.search(r"(?m)^\t\t\tspawnPosition = \{([^}]+)}", entity)
             if pos:
                 xyz = dict(re.findall(r"([xyz]) = ([^;]+);", pos[1]))
                 point = [float(xyz.get(axis, 0)) for axis in "xyz"]
