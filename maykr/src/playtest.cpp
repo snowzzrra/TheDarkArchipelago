@@ -39,6 +39,7 @@ void Playtest::cancel() {
 
 void Runtime::playtest_command(const Frame& frame, const std::string& line,
                                const std::function<void(const std::string&)>& output) {
+    if constexpr (!MAYKR_PLAYTEST) return;
     if (!playtest || stopped || !campaign || !campaign->ready || !campaign->online || !connected)
         return output(playtest_only);
     auto& test = *playtest;
@@ -106,7 +107,7 @@ void Runtime::playtest_command(const Frame& frame, const std::string& line,
     if (!chapter.slayer) return output("This chapter has no Slayer pickups.");
     const bool tour = command == "tda_tour";
     for (const auto& [key, id] : catalog.checks) {
-        if (key.first != frame.chapter || !c.locations.contains(c.check_id(id)) || c.collected(id)) continue;
+        if (key.first != frame.chapter || !c.locations.contains(id) || c.collected(id)) continue;
         const bool pickup = chapter.pickups.contains(key.second.substr(sizeof("tda_check ") - 1));
         if (tour && !pickup) continue;
         if (!test.points.contains(id)) {
