@@ -19,7 +19,7 @@ I feel more confident in my skills in AP, but some things are still reviewed so 
 
 Yes, anything else (like third-party tools) that needs to be credited is and will always be credited, like apclientpp. This project is also available for anyone to work on.
 
-## Q) (As of 0.1.0, there's no art or logos, but the WILL be and I stand by this part of my previous disclosure) Your mod has various logos and art assets. Are they AI generated too?
+## Q) (As of 0.1.0, there's no art or logos, but there WILL be and I stand by this part of my previous disclosure) Your mod has various logos and art assets. Are they AI generated too?
 
 NOPE! Never was and never will be. Not even for testing purposes. Every single version uses art made by the community (huge shoutout to FridgeDuck from the AP AD Discord) or comissioned by me. Even if there's not art available, I strongly believe in doing something, even if scuffed. My views from AI usage in code are NOT the same as AI usage in art. I don't want no part in AI generated "art", and do not approve of it.
 
