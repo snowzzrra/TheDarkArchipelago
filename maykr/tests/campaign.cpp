@@ -12,7 +12,7 @@ using wswrap::WS;
 
 const Room room{"A", "Atlan", 0, 1, {
     {"world_version", "0.1.1"}, {"campaign", "campaign/main"}, {"chapter_order", "chapter_access"},
-    {"chapters", {1, 2, 3}}, {"starting_chapters", {2}}, {"goal_chapter_as_item", false},
+    {"chapters", {1, 2, 3, 4, 5, 6, 7}}, {"starting_chapters", {2}}, {"goal_chapter_as_item", false},
     {"split_shield_saw_capabilities", true}, {"add_secret_keys_to_pool", true}, {"max_life_sigils", 99},
     {"mastery_requirements", "original"}, {"trap_safety", true}, {"deaths_before_sending", 1},
     {"loadout", {51000001, 51000021, 51000031}}, {"death_link", false}, {"death_link_mode", "soft"}
@@ -572,6 +572,7 @@ void recovery(const fs::path& path, const fs::path& profile) {
 void victory(const fs::path& path, const fs::path& profile) {
     auto history = start;
     history.push_back({khalim, 101, 2});
+    history.insert(history.end(), {{51000083, 102, 2}, {51001004, 103, 2}, {51001005, 104, 2}, {51001006, 105, 2}});
     session(path, profile, {
         [&](Runtime& r, WS& socket) {
             login(r, socket);
@@ -582,21 +583,23 @@ void victory(const fs::path& path, const fs::path& profile) {
             save.play(c);
             c.signal(hebeth, "tda_finish");
             c.finish(2);
-            require(!c.accessible(3), "Goal opened before Khalim.");
-            c.signal({hebeth.save, 1, true}, "tda_finish");
-            c.finish(1);
-            require(c.accessible(3), "Goal stayed locked after both chapters.");
-            c.finish(3);
+            for (int chapter : {1, 3, 4, 5, 6}) {
+                require(!c.accessible(7), "Goal opened before completing the route.");
+                c.signal({hebeth.save, chapter, true}, "tda_finish");
+                c.finish(chapter);
+            }
+            require(c.accessible(7), "Goal stayed locked after completing the route.");
+            c.finish(7);
             require(!c.goal(), "Quest without a local finish awarded victory.");
             socket.disconnect();
-            c.signal({hebeth.save, 3, true}, "tda_finish");
+            c.signal({hebeth.save, 7, true}, "tda_finish");
             require(!c.goal(), "Finish without quest confirmation awarded victory.");
-            c.finish(3);
+            c.finish(7);
             require(c.goal() && socket.goals == 0, "Offline victory was not recorded locally.");
         }
     });
     session(path, profile, {
-        [](Runtime& r, WS& socket) { login(r, socket); },
+        [](Runtime& r, WS& socket) { login(r, socket, {51105003, 51105004, 51105005, 51105006}); },
         [&](Runtime&, WS& socket) {
             require(socket.goals == 0, "Sent victory before verifying the room.");
             receive(socket, history);
@@ -610,15 +613,15 @@ void victory(const fs::path& path, const fs::path& profile) {
             socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51105001]}])");
         },
         [](Runtime&, WS& socket) {
-            require(socket.checks == std::vector<Id>{51105002, 51105001, 51105003} && socket.goals == 0,
-                    "Barrier Core must be checked before GOAL.");
-            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51105003]}])");
+            require(socket.checks == std::vector<Id>{51105002, 51105001, 51105007} && socket.goals == 0,
+                    "Siege Part 2 must be checked before GOAL.");
+            socket.receive(R"([{"cmd":"RoomUpdate","checked_locations":[51105007]}])");
         },
         [&](Runtime& r, WS& socket) {
             require(socket.goals == 1, "Expected one GOAL after restart.");
             socket.disconnect();
             socket.connect();
-            login(r, socket, {51105001, 51105002, 51105003});
+            login(r, socket, {51105001, 51105002, 51105003, 51105004, 51105005, 51105006, 51105007});
             receive(socket, history);
         },
         [](Runtime& r, WS& socket) {
