@@ -118,10 +118,15 @@ void update_marker(Ptr map, int i, const Game::Pickup& item, Ptr origin, Ptr cha
     } __except(entity_fault(GetExceptionCode())) {}
 }
 
+bool slayer_actor(Ptr actor, Ptr origin) {
+    __try {
+        return field(actor) == module_base() + 0x387f858 && method(actor, 0x288) == origin;
+    } __except(entity_fault(GetExceptionCode())) { return false; }
+}
+
 bool player_body(Ptr actor, Ptr origin, Position& feet, Position& view) {
     __try {
-        if (field(actor) != module_base() + 0x387f858 || method(actor, 0x288) != origin ||
-            field<bool>(actor, 0x8c8)) return false;
+        if (!slayer_actor(actor, origin) || field<bool>(actor, 0x8c8)) return false;
         call<Position*>(origin, actor, &feet);
         view = field<Position>(actor, 0x157b0);
         return std::isfinite(feet.z) && view.z > feet.z && view.z - feet.z < 2.75f;
@@ -147,6 +152,8 @@ const Game::Pickup* Game::contact(const Frame& frame, const Campaign& campaign) 
         frame.save.empty() || frame.save != campaign.progress.save || !campaign.accessible(frame.chapter)) return nullptr;
     const auto& names = catalog.chapters.at(frame.chapter).pickups;
     if (names.empty()) return nullptr;
+    Position feet{}, view{};
+    if (!player_body(player, entity_origin, feet, view)) return nullptr;
     auto available = [&](Id id) {
         return campaign.locations.contains(id) && !campaign.progress.local.contains(id);
     };
@@ -203,8 +210,6 @@ const Game::Pickup* Game::contact(const Frame& frame, const Campaign& campaign) 
             }
         }
     }
-    Position feet{}, view{};
-    if (!player_body(player, entity_origin, feet, view)) return nullptr;
     Pickup* closest = nullptr;
     float best = pickup_radius * pickup_radius;
     for (auto& item : pickups) {
@@ -231,6 +236,8 @@ bool Game::collect(const Pickup& item, bool (*take)(Ptr, Ptr, bool)) const {
 
 void Game::visit(Playtest& test, const Campaign& campaign) {
     if (test.route.empty() || !player || !map) return;
+    Position feet{}, view{};
+    if (!player_body(player, entity_origin, feet, view)) return;
     auto& stop = test.route.front();
     const auto& name = catalog.location_names.at(stop.id);
     auto& [x, y, z] = stop.point;
@@ -246,11 +253,6 @@ void Game::visit(Playtest& test, const Campaign& campaign) {
     if (stop.started == Clock::time_point{} && campaign.collected(stop.id))
         return finish("FAIL (check without pickup hook)");
 
-    Position feet{}, view{};
-    if (!player_body(player, entity_origin, feet, view)) {
-        test.cancel();
-        return report("Cannot verify the Slayer position. Turn off noclip and retry.");
-    }
     auto item = std::ranges::find(pickups, stop.id, &Pickup::id);
     const auto prop = item != pickups.end() && map == pickup_map && player == pickup_player
         ? current_prop(map, *item) : nullptr;

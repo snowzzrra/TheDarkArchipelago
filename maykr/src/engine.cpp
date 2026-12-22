@@ -452,7 +452,15 @@ int Game::menu_chapter(Ptr widget, bool details) const {
     auto value = field(model, details ? 0x1d0 : 0x710);
     if (!value || !field(value)) return 0;
     const auto path = details ? field<const char*>(field(value), 8) : field<const char*>(value);
-    return path && strnlen_s(path, 512) < 512 ? catalog.chapter(path) : 0;
+    if (!path || strnlen_s(path, 512) == 512) return 0;
+    for (const auto& [n, ch] : catalog.chapters) {
+        if (details && ch.map_info == path) return n;
+        if (!details && !ch.checkpoints.empty()) {
+            auto entry = launch_option(n);
+            if (entry && field(value) == field(entry, 0x40)) return n;
+        }
+    }
+    return catalog.chapter(path);
 }
 
 bool Game::shop_view(Ptr widget, size_t offset) const {
@@ -514,7 +522,7 @@ std::string Game::pickup_command(Ptr prop, int chapter) const {
     if (!prop || it == catalog.chapters.end() || it->second.pickups.empty()) return {};
     const auto name = call<const char*>(method(prop, 0x100), prop);
     if (!name || strnlen_s(name, 512) == 512 || !it->second.pickups.contains(name)) return {};
-    if (!randomize_keys && catalog.secret_keys.contains(name)) return {};
+    if (!randomize_keys && catalog.key_props.contains(name)) return {};
     return std::string("tda_check ") + name;
 }
 
@@ -525,7 +533,7 @@ void Game::prepare_key(Ptr prop) const {
     if (!type || std::strcmp(type, "propitem/keycard/secret")) return;
     const auto data = field(prop, 0x40);
     const auto name = data ? field<const char*>(data, 0x40) : nullptr;
-    if (!name || !catalog.secret_keys.contains(name)) return;
+    if (!name || !catalog.key_props.contains(name)) return;
     auto check = call<Ptr>(find_decl, pickup_type, "propitem/archipelago/check", 1);
     auto marker = call<Ptr>(find_decl, marker_type, "archipelago/pickup", 1);
     if (!check || !marker) throw std::runtime_error("Missing Secret Key pickup resources.");
@@ -660,7 +668,7 @@ Ptr Game::campaign_menu() const {
     return call<Ptr>(get_campaign_menu);
 }
 
-Frame Game::menu_save() const {
+Frame Game::menu_save(int part) const {
     uint32_t user = 0;
     const auto slot = selected_slot(user);
     if (!slot) return {};
@@ -678,18 +686,26 @@ Frame Game::menu_save() const {
         if (save_name(field<const char*>(row, 0x70)) != save) return {};
         map_name = call<const char*>(save_map, row);
     }
-    return {save, map_name ? catalog.chapter(map_name) : 0};
+    return {save, map_name ? catalog.chapter(map_name, {}, part) : 0};
 }
 
 bool Game::occupied(Ptr menu) const {
     return call<bool>(can_continue, menu);
 }
 
+int Game::launch_index(Ptr entry) const {
+    auto options = call<Ptr>(find_decl, launch_type, "campaign/chapter_select_main", 1);
+    if (!entry || !options || !field(options, 0x80)) return -1;
+    for (int i = 0; i < field<int>(options, 0x88); ++i)
+        if (entry == field(options, 0x80) + i * 0x160) return i;
+    return -1;
+}
+
 Ptr Game::launch_option(int number) const {
     auto options = call<Ptr>(find_decl, launch_type, "campaign/chapter_select_main", 1);
     if (!options || !field(options, 0x80) || number < 1 || number > field<int>(options, 0x88)) return nullptr;
     auto entry = field(options, 0x80) + (number - 1) * 0x160;
-    if (field<int>(entry, 0x158) != 1 || catalog.chapter(string_at(entry + 0x40)) != number ||
+    if (field<int>(entry, 0x158) != 1 || catalog.chapter(string_at(entry + 0x40), string_at(entry + 0xd8)) != number ||
         string_at(entry + 0xd8) != catalog.chapters.at(number).checkpoint) return nullptr;
     return entry;
 }
@@ -761,6 +777,11 @@ void Game::exit_level() {
     if (system && map && !field<unsigned short>(world, 0x15d0)) call<void>(dispatch, system, "disconnect", map);
 }
 
+void Game::loaded_part(int number) {
+    loaded_chapter = number;
+    part_map = field(world, 0x48);
+}
+
 Frame Game::frame() {
     const auto previous = player;
     Frame state;
@@ -768,12 +789,13 @@ Frame Game::frame() {
     player = nullptr;
     map = field(world, 0x48);
     if (field<int>(world, 0x40) != 2 || !map) {
+        if (!map) part_map = nullptr;
         remote_death = nullptr;
         return state;
     }
     if (remote_death != map + 0x560dd8) remote_death = nullptr;
     const auto name = call<const char*>(method(map, 0xa8), map);
-    if (!name || !(state.chapter = catalog.chapter(name))) return state;
+    if (!name || !(state.chapter = catalog.chapter(name, {}, map == part_map ? loaded_chapter.load() : 0))) return state;
     if (state.save.empty() || !call<bool>(method(map, 0xc8), map)) return state;
     player = call<Ptr>(method(map, 0x4c0), map);
     if (!player || !field(player, 0x5860)) return state;

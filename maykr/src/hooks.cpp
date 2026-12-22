@@ -190,6 +190,36 @@ struct Bridge {
         log_line("Continue dispatched.");
     }
 
+    Frame menu_save() {
+        int part = 0;
+        {
+            std::scoped_lock guard(runtime.mutex);
+            if (auto c = selected(engine.selected_save())) part = c->progress.resume;
+        }
+        return engine.menu_save(part);
+    }
+
+    int card(Ptr& entry, const char*& map, const char*& checkpoint, int& index) {
+        int number = map ? runtime.catalog.chapter(map, checkpoint ? checkpoint : "") : 0;
+        index = engine.launch_index(entry);
+        if (index < 0) return number;
+        {
+            std::scoped_lock guard(runtime.mutex);
+            auto c = selected(engine.selected_save());
+            if (!c) return number;
+            const auto& route = c->room.options.at("chapters");
+            if (static_cast<size_t>(index) >= route.size()) return -1;
+            number = route.at(index);
+        }
+        // the menu builds cards in display order, but replay needs the original entry
+        auto target = engine.launch_option(number);
+        if (!target) return 0;
+        entry = target;
+        map = *reinterpret_cast<const char**>(entry + 0x40);
+        checkpoint = *reinterpret_cast<const char**>(entry + 0xd8);
+        return number;
+    }
+
     void submit_resume(Clock::time_point now) {
         ResumeRequest request;
         {
@@ -203,7 +233,7 @@ struct Bridge {
             }
         }
         const auto menu = engine.campaign_menu();
-        const auto slot = engine.menu_save();
+        const auto slot = menu_save();
         if (!menu || menu != request.menu || slot.save != request.slot.save ||
             slot.chapter != request.slot.chapter || !can_continue(menu)) {
             log_line("Continue canceled after selection changed.");
@@ -331,6 +361,12 @@ struct Bridge {
             engine.notify("Archipelago connected. Open Campaign to see your save.");
         }
         playing_ap = current.chapter && selected(current.save);
+        if (playing_ap && !c->accessible(current.chapter)) {
+            playing_ap = false;
+            guard.unlock();
+            engine.exit_level();
+            return;
+        }
         if (playing_ap) engine.combat_frame(current, c->room.options.at("trap_safety").get<bool>());
         engine.set_sigil_limit(playing_ap ? c->room.options.at("max_life_sigils").get<int>() : 0);
         engine.set_tutorials_disabled(disable_tutorials());
@@ -382,7 +418,8 @@ struct Bridge {
                 } else if (event.command.starts_with("tda_check ")) log_line("Unknown pickup for this chapter.");
             }
         }
-        if (current.playing && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer) {
+        const bool slayer = playing_ap && current.on_foot;
+        if (current.playing && slayer) {
             for (const auto& name : test_commands) engine.test_command(name);
             test_commands.clear();
         }
@@ -407,10 +444,9 @@ struct Bridge {
             guard.unlock();
             return engine.travel(trip);
         }
-        const auto candidate = playing_ap && !exit ? engine.contact(current, *c) : nullptr;
-        if (test && current.playing && !candidate) engine.visit(*test, *c);
+        const auto candidate = slayer && !exit ? engine.contact(current, *c) : nullptr;
+        if (test && current.playing && slayer && !candidate) engine.visit(*test, *c);
         if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
-        const bool slayer = current.player && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer;
         const bool split = slayer && c->room.options.at("split_shield_saw_capabilities").get<bool>();
         engine.configure_shield(slayer, !split || c->owns("Shield Block"), !split || c->owns("Shield Throw Damage"),
                                 !slayer || c->owns("Shield Recall Slam"));
@@ -538,7 +574,7 @@ void resume(Ptr menu, int type) {
     if (type != 1) return b.resume(menu, type);
     const bool direct = _ReturnAddress() == b.engine.continue_check + 29;
     try {
-        const auto slot = b.engine.menu_save();
+        const auto slot = b.menu_save();
         if (requested_save && (slot.save != requested_save || !b.can_continue(menu)))
             return b.blocked("Continue", slot.save, slot.chapter, "Could not load this slot. Select the save again.");
         if (!b.access("Continue", slot.save, slot.chapter).open) return;
@@ -561,10 +597,12 @@ void chapter_button(Ptr screen, Ptr save, Ptr entry, const char* map, const char
                                 : save && *reinterpret_cast<int*>(save + 0x70) == 1;
     if (campaign) {
         try {
-            const auto access = b.access("Select", b.engine.selected_save(save),
-                                         map ? b.runtime.catalog.chapter(map) : 0, true);
+            int index = -1;
+            const int n = b.card(entry, map, checkpoint, index);
+            if (n < 0) return;
+            const auto access = b.access("Select", b.engine.selected_save(save), n, true);
             open = access.open;
-            current = open && current && !access.finished;
+            current = open && !access.finished && (index < 0 ? current : b.menu_save().chapter == n);
         } catch (...) {
             log_line("Select blocked: cannot read the chapter or save.");
             open = current = false;
@@ -578,7 +616,7 @@ Ptr lookup(Ptr data, const char* map, const char* checkpoint) {
     const auto caller = _ReturnAddress();
     if (caller == b.engine.chapter_button + 0xa2 && data && map && *reinterpret_cast<int*>(data + 0x70) == 1) {
         try {
-            const int chapter = b.runtime.catalog.chapter(map);
+            const int chapter = b.runtime.catalog.chapter(map, checkpoint ? checkpoint : "");
             std::scoped_lock guard(b.runtime.mutex);
             auto c = b.selected(b.engine.selected_save(data));
             if (c && chapter) {
@@ -601,7 +639,7 @@ Ptr lookup(Ptr data, const char* map, const char* checkpoint) {
     struct Permission { unsigned char unused[0x38]{}; unsigned char allowed; };
     static Permission allowed{{}, 1}, denied{{}, 0};
     try {
-        const int chapter = map ? b.runtime.catalog.chapter(map) : 0;
+        const int chapter = map ? b.runtime.catalog.chapter(map, checkpoint ? checkpoint : "") : 0;
         const auto save = b.engine.selected_save(data);
         if (save != b.engine.selected_save()) {
             b.blocked("Replay", save, chapter, "The selected save changed. Open Chapter Select again.");
@@ -621,12 +659,14 @@ void end_button(Ptr screen, Ptr entry, const char* map, const char* checkpoint, 
     auto& b = *bridge;
     if (type == 1) {
         try {
-            const int n = map ? b.runtime.catalog.chapter(map) : 0;
+            int index = -1;
+            const int n = b.card(entry, map, checkpoint, index);
+            if (n < 0) return;
             const auto access = b.access("End screen", b.engine.selected_save(), n, true);
             locked = !access.open;
             next = access.next;
             active = next || access.finished;
-            if (next) *reinterpret_cast<int*>(screen + 0x288) = n - 1;
+            if (next) *reinterpret_cast<int*>(screen + 0x288) = index < 0 ? n - 1 : index;
         } catch (...) {
             log_line("End screen blocked: cannot read the chapter or save.");
             locked = true;
@@ -642,7 +682,9 @@ bool map_change(Ptr command) {
     const auto map = *reinterpret_cast<const char**>(command + 0x148);
     if (map && (std::string_view(map).starts_with("game/sp/") || std::string_view(map).starts_with("maps/game/sp/"))) {
         try {
-            if (!b.access("Map change", b.engine.selected_save(), b.runtime.catalog.chapter(map)).open) return false;
+            const auto checkpoint = *reinterpret_cast<const char**>(command + 0x178);
+            const int n = b.runtime.catalog.chapter(map, checkpoint ? checkpoint : "");
+            if (!b.access("Map change", b.engine.selected_save(), n).open) return false;
         } catch (...) {
             b.blocked("Map change", {}, 0, "Could not verify the destination chapter.");
             return false;
@@ -706,6 +748,10 @@ void node(Ptr first, Ptr second, Ptr context) {
     if (!b.runtime.stopped) {
         try {
             auto text = b.engine.fixed_command(context);
+            if (text.starts_with("tda_part ")) {
+                b.engine.loaded_part(std::stoi(text.substr(9)));
+                return;
+            }
             if (text.starts_with("tda_check ") ||
                 text.starts_with("tda_mastery ") || text == "tda_finish" || text == "tda_exit") {
                 b.enqueue(std::move(text), nullptr, "logic");

@@ -42,11 +42,12 @@ void Game::combat_frame(Frame& state, bool safety) {
         formation.reset();
         trail.clear();
     }
-    Position feet{}, view{};
-    const bool slayer = state.playing && catalog.chapters.at(state.chapter).slayer &&
-        player_body(player, entity_origin, feet, view);
+    state.on_foot = state.player && catalog.chapters.at(state.chapter).slayer &&
+        slayer_actor(player, entity_origin);
+    const bool slayer = state.playing && state.on_foot;
     state.combat = slayer && call<bool>(in_combat, map + 0x255bc8);
-    if (slayer && stable_ground(player)) {
+    Position feet{}, view{};
+    if (slayer && player_body(player, entity_origin, feet, view) && stable_ground(player)) {
         if (stable_since == Clock::time_point{}) stable_since = now;
         state.safe_combat = state.combat && now - stable_since >= std::chrono::milliseconds(500) &&
             arena_combat(map);

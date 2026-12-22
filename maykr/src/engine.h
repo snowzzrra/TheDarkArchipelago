@@ -56,7 +56,9 @@ public:
     Ptr replay_return, replay_fallback, inventory;
     std::string selected_save(Ptr details = nullptr) const;
     Ptr campaign_menu() const;
-    Frame menu_save() const;
+    Frame menu_save(int part) const;
+    void loaded_part(int number);
+    int launch_index(Ptr entry) const;
     Ptr launch_option(int number) const;
     bool occupied(Ptr menu) const;
     void set_tutorials_disabled(bool disabled);
@@ -101,6 +103,8 @@ private:
     std::atomic_bool randomize_keys = false;
     std::atomic<std::shared_ptr<const std::set<std::string_view>>> replay_graphs;
     Ptr system = nullptr, world, player = nullptr;
+    std::atomic<Ptr> part_map = nullptr;
+    std::atomic_int loaded_chapter = 0;
     Ptr physics_origin, entity_origin, can_touch, usable, marker_state;
     Ptr pickup_map = nullptr, pickup_player = nullptr;
     std::string travel_checkpoint;
