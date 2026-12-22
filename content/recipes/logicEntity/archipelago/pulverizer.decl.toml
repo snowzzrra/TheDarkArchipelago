@@ -1,0 +1,5 @@
+source = 'logicEntity/maps/game/sp/m3_holy_city/s1_barracks_cineractive_skull_crusher_pulverizer/barracks_exterior_sector_01_skull_crusher_pulverizer_info_logic_1.decl'
+commands = [256505505, 3369067353]
+
+[graph]
+remove_nodes = [256505505, 3369067353]
