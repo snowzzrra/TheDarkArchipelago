@@ -110,6 +110,7 @@ struct Event {
     Frame origin;
     std::string command;
     bool death = false;
+    bool pickup = false;
 };
 
 struct ChapterAccess {
@@ -174,6 +175,7 @@ struct Bridge {
     uint64_t account = 0;
     Clock::time_point next_finish{};
     std::set<std::string> test_commands;
+    bool playtest_changed = false;
     std::optional<ResumeRequest> pending_resume;
 
     void cancel_resume() {
@@ -273,15 +275,19 @@ struct Bridge {
     void enqueue(std::string command, Ptr source, std::string_view via) {
         std::scoped_lock guard(mutex);
         const bool valid = frame.chapter && !frame.save.empty() && (!source || source == map);
-        log_line(std::format("Received via {}: {} (chapter {}, save {}, {}).", via, command,
-                             frame.chapter, frame.save, valid ? "queued" : "wrong map or save"));
+        if (is_playtest_command(command)) {
+            if (!valid || !playing_ap) return engine.report(playtest_only);
+        } else log_line(std::format("Received via {}: {} (chapter {}, save {}, {}).", via, command,
+                                    frame.chapter, frame.save, valid ? "queued" : "wrong map or save"));
         if (!valid) return;
         if (events.size() >= 1024) throw std::runtime_error("Too many pending console events.");
-        events.push_back({frame, std::move(command)});
+        events.push_back({frame, std::move(command), false, via == "pickup"});
     }
 
     void update() {
         auto current = engine.frame();
+        playtest_changed |= map != engine.map || current.save != frame.save || current.chapter != frame.chapter ||
+                            current.player != frame.player;
         if (current.chapter && !saves.mounted) saves.seal();
         if ((current.playing && !frame.playing) || (current.hud_visible && !frame.hud_visible) ||
             current.save != frame.save || map != engine.map)
@@ -303,6 +309,12 @@ struct Bridge {
         std::unique_lock guard(runtime.mutex, std::try_to_lock);
         if (!guard) return;
         auto c = runtime.campaign.get();
+        auto& test = runtime.playtest;
+        const bool changed = std::exchange(playtest_changed, false);
+        if (test && changed) {
+            test->cancel();
+            test->last = 0;
+        }
         if (!c || !c->ready || runtime.stopped || !saves.active()) {
             playing_ap = false;
             engine.hud_active = false;
@@ -329,6 +341,12 @@ struct Bridge {
         }
         bool exit = false;
         for (const auto& event : batch) {
+            if (is_playtest_command(event.command)) {
+                if (changed || !playing_ap || current.save != event.origin.save || current.chapter != event.origin.chapter ||
+                    current.player != event.origin.player) engine.report(playtest_only);
+                else runtime.playtest_command(current, event.command, [&](const auto& line) { engine.report(line); });
+                continue;
+            }
             if (!selected(event.origin.save)) {
                 log_line("Ignored command for an unselected save: " + event.command);
                 continue;
@@ -352,6 +370,11 @@ struct Bridge {
                 auto check = runtime.catalog.checks.find({
                     event.command.starts_with("tda_check ") ? event.origin.chapter : 0, event.command});
                 if (check != runtime.catalog.checks.end()) {
+                    if (event.pickup && test && event.origin.save == current.save && event.origin.chapter == current.chapter &&
+                        event.origin.player == current.player) {
+                        auto stop = std::ranges::find(test->route, check->second, &Playtest::Stop::id);
+                        if (stop != test->route.end()) stop->hooked = true;
+                    }
                     const Id id = c->check_id(check->second);
                     const auto status = c->progress.pending.contains(id) ? "pending" :
                         c->reported.contains(id) ? "confirmed" : c->collected(check->second) ? "partial" : "rejected";
@@ -376,7 +399,16 @@ struct Bridge {
         const bool linking = c->progress.save.empty();
         c->tick(current, engine);
         engine.hud_active = current.playing && current.hud_visible && playing_ap && current.save == c->progress.save;
+        if (test && (!playing_ap || exit || !c->online || !runtime.connected || current.save != c->progress.save))
+            test->cancel();
+        if (test && current.playing && test->travel) {
+            auto trip = std::move(*test->travel);
+            test->cancel();
+            guard.unlock();
+            return engine.travel(trip);
+        }
         const auto candidate = playing_ap && !exit ? engine.contact(current, *c) : nullptr;
+        if (test && current.playing && !candidate) engine.visit(*test, *c);
         if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
         const bool slayer = current.player && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer;
         const bool split = slayer && c->room.options.value("split_shield_saw_capabilities", true);
@@ -634,7 +666,8 @@ void inventory(Ptr actor, bool restore) {
 }
 
 void command(const Args* args, Ptr source) {
-    if (bridge->runtime.stopped || !args || args->count < 1 || args->count > 3) return;
+    if (bridge->runtime.stopped || !args || args->count < 1 || args->count > 32 || !args->values[0]) return;
+    if (args->count > 3 && !is_playtest_command(args->values[0])) return;
     try {
         std::string text;
         for (int i = 0; i < args->count; ++i) {
@@ -649,6 +682,7 @@ void command(const Args* args, Ptr source) {
 void execute_args(Ptr system, const Args* args, Ptr source) {
     auto& b = *bridge;
     if (!b.runtime.stopped && b.playing_ap && args && args->count > 0 && args->values[0] && b.engine.accepts(system)) {
+        if (is_playtest_command(args->values[0])) return command(args, nullptr);
         if (args->count == 1) for (const auto* name : {"noclip", "killai", "notarget"}) {
             if (_stricmp(args->values[0], name)) continue;
             try { b.enqueue(name, nullptr, "console"); }
