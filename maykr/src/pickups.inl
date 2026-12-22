@@ -40,10 +40,12 @@ bool body_position(Ptr prop, Ptr origin, Position& pos) {
 }
 
 bool armed(Ptr prop) {
-    const auto state = field(prop, 0x8c8);
-    const auto use = state ? field(state, 0x78) : nullptr;
-    return use && field(use) == module_base() + 0x36c0548 && field<unsigned char>(use, 0x38) &&
-        field<int>(use, 0xb0) > 0 && field(prop, 0x328) && field<int64_t>(field(prop, 0x40), 0x18) != -1;
+    __try {
+        const auto state = field(prop, 0x8c8);
+        const auto use = state ? field(state, 0x78) : nullptr;
+        return use && field(use) == module_base() + 0x36c0548 && field<unsigned char>(use, 0x38) &&
+            field<int>(use, 0xb0) > 0 && field(prop, 0x328) && field<int64_t>(field(prop, 0x40), 0x18) != -1;
+    } __except(entity_fault(GetExceptionCode())) { return false; }
 }
 
 void align_pickup(Ptr prop, Ptr origin, const Position& anchor) {
@@ -225,4 +227,66 @@ bool Game::collect(const Pickup& item, bool (*take)(Ptr, Ptr, bool)) const {
     const auto prop = current_prop(map, item);
     return player_body(player, entity_origin, feet, view) && overlaps(prop, physics_origin, feet, view) &&
         call<bool>(can_touch, prop, player) && call<bool>(usable, prop, player) && take(prop, player, true);
+}
+
+void Game::visit(Playtest& test, const Campaign& campaign) {
+    if (test.route.empty() || !player || !map) return;
+    auto& stop = test.route.front();
+    const auto& name = catalog.location_names.at(stop.id);
+    auto& [x, y, z] = stop.point;
+    auto finish = [&](std::string_view result) {
+        report(std::format("{} {} {} ({:.2f}, {:.2f}, {:.2f})", test.touring ? "Tour" : "Next", result, name, x, y, z));
+        test.route.pop_front();
+        if (test.route.empty() && test.touring) {
+            test.touring = false;
+            report("Tour complete.");
+        }
+    };
+    if (stop.hooked && campaign.collected(stop.id)) return finish("PASS (pickup hook)");
+    if (stop.started == Clock::time_point{} && campaign.collected(stop.id))
+        return finish("FAIL (check without pickup hook)");
+
+    Position feet{}, view{};
+    if (!player_body(player, entity_origin, feet, view)) {
+        test.cancel();
+        return report("Cannot verify the Slayer position. Turn off noclip and retry.");
+    }
+    auto item = std::ranges::find(pickups, stop.id, &Pickup::id);
+    const auto prop = item != pickups.end() && map == pickup_map && player == pickup_player
+        ? current_prop(map, *item) : nullptr;
+    const auto now = Clock::now();
+    if (stop.started == Clock::time_point{}) {
+        if (test.touring && !prop) {
+            if (entity_cursor) return;
+            return finish("UNAVAILABLE (pickup not spawned or no live body)");
+        }
+        if (test.touring && !armed(prop)) return finish("UNAVAILABLE (pickup inactive)");
+        Position pos{};
+        if (prop && body_position(prop, physics_origin, pos)) stop.point = {pos.x, pos.y, pos.z};
+        static const auto set_view_pos = []() -> Ptr {
+            Text text;
+            const auto name = text.find("setviewpos", "48 8D 15 ?? ?? ?? ?? 48 89 7C 24 20 48 8B 01 FF 50 18", "setviewpos");
+            if (!name || std::memcmp(name - 7, "\x4c\x8d\x05", 3)) return nullptr;
+            return text.relative(name);
+        }();
+        if (!set_view_pos) {
+            test.cancel();
+            return report("Cannot find the native setviewpos command.");
+        }
+        // setviewpos takes the eye position, not the player's feet
+        const auto sx = std::to_string(x), sy = std::to_string(y), sz = std::to_string(z + view.z - feet.z);
+        const Args args{4, {"setviewpos", sx.c_str(), sy.c_str(), sz.c_str()}};
+        stop.started = now;
+        call<void>(set_view_pos, &args, map);
+        return;
+    }
+    const bool reached = std::hypot(feet.x - x, feet.y - y) < 1.5f && std::abs(feet.z - z) < 3.f;
+    if (!test.touring && reached) return finish(stop.pickup ? "arrived" : "arrived (manual interaction)");
+    if (now - stop.started < std::chrono::seconds(2)) return;
+    if (!test.touring) return finish("FAIL (position not reached)");
+    if (campaign.collected(stop.id)) return finish("FAIL (check without pickup hook)");
+    if (stop.hooked) return finish("FAIL (pickup without check)");
+    if (!prop) return finish("UNAVAILABLE (pickup not spawned or no live body)");
+    if (!armed(prop)) return finish("UNAVAILABLE (pickup inactive)");
+    finish(reached ? "FAIL (no pickup hook)" : "FAIL (position not reached)");
 }
