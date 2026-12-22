@@ -207,12 +207,16 @@ struct Bridge {
             std::scoped_lock guard(runtime.mutex);
             auto c = selected(engine.selected_save());
             if (!c) return number;
-            const auto& route = c->room.options.at("chapters");
-            if (static_cast<size_t>(index) >= route.size()) return -1;
-            number = route.at(index);
+            // the game crashes if a card is missing, so chapters outside the room fill the end of the list
+            auto order = c->room.options.at("chapters").get<std::vector<int>>();
+            const std::set<int> room(order.begin(), order.end());
+            for (int n = 1; engine.launch_entry(n); ++n)
+                if (!room.contains(n)) order.push_back(n);
+            number = order.at(index);
         }
         // the menu builds cards in display order, but replay needs the original entry
-        auto target = engine.launch_option(number);
+        auto target = runtime.catalog.chapters.contains(number) ? engine.launch_option(number)
+                                                              : engine.launch_entry(number);
         if (!target) return 0;
         entry = target;
         map = *reinterpret_cast<const char**>(entry + 0x40);
@@ -599,7 +603,6 @@ void chapter_button(Ptr screen, Ptr save, Ptr entry, const char* map, const char
         try {
             int index = -1;
             const int n = b.card(entry, map, checkpoint, index);
-            if (n < 0) return;
             const auto access = b.access("Select", b.engine.selected_save(save), n, true);
             open = access.open;
             current = open && !access.finished && (index < 0 ? current : b.menu_save().chapter == n);
@@ -661,7 +664,6 @@ void end_button(Ptr screen, Ptr entry, const char* map, const char* checkpoint, 
         try {
             int index = -1;
             const int n = b.card(entry, map, checkpoint, index);
-            if (n < 0) return;
             const auto access = b.access("End screen", b.engine.selected_save(), n, true);
             locked = !access.open;
             next = access.next;
