@@ -61,8 +61,7 @@ def generate(folder, catalog):
 
     players = folder / "players"
     players.mkdir(parents=True)
-    options = {"chapter_order": "chapter_access", "chapter_count": len(catalog.chapters),
-               "goal_chapter_as_item": True, "gold_pile_checks": "individual",
+    options = {"chapter_order": "chapter_access", "goal_chapter_as_item": True,
                "split_shield_saw_capabilities": True, "add_secret_keys_to_pool": True, "trap_percentage": 0}
     player = {"name": SLOT, "game": catalog.GAME, catalog.GAME: options}
     (players / "playtest.yaml").write_text(json.dumps(player), encoding="utf-8")
@@ -111,6 +110,9 @@ async def play(args):
 
     class Client(DarkAgesContext):
         tags = DarkAgesContext.tags | {TAG}
+
+        def connection_details(self):
+            return {**super().connection_details(), "playtest": self.playtest_token}
 
         async def connect(self, address=None):
             if address != url:
@@ -169,7 +171,7 @@ async def play(args):
                 raise ValueError("Missing playtest save. Use --new.")
             for ch in catalog.chapters:
                 room.start_inventory[1].append(ap.NetworkItem(ch["access"]["id"], -2, 0))
-            room.slot_data[1]["starting_chapters"] = [catalog.chapters[0]["number"]]
+            room.slot_data[1]["starting_chapters"] = [next(ch["number"] for ch in catalog.chapters if ch.get("slayer"))]
             client.playtest_token = secrets.token_hex(32)
             room.slot_data[1]["tda_playtest"] = {"token": client.playtest_token, "maps": maps}
             async with websockets.serve(partial(ap.server, ctx=room), HOST, args.port) as room.server:
