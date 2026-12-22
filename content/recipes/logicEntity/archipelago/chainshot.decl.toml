@@ -1,0 +1,5 @@
+source = 'logicEntity/maps/prefabs/gameplay/progression/reanimator_striker/______logic_console______.decl'
+commands = [944518396]
+
+[graph]
+remove_nodes = [944518396]
