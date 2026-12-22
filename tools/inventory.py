@@ -213,8 +213,9 @@ def inventory(extract, chapters, campaign, radius, areas):
                 logic, = [k for k, (_, v) in entities_by_name.items() if k.endswith(suffix)
                           and "logicEntity/maps/prefabs/gameplay/progression/" in v]
                 definition = entities_by_name[logic][1]
+                extra = {} if category == "Shrine" else {"physical": {category: 1}}
                 add(proxy, category, marker=name, logic=logic, decl=value(definition, "decl"),
-                    targets=activations(definition))
+                    targets=activations(definition), **extra)
             else:
                 extra = {}
                 if category.startswith("Gold"):
