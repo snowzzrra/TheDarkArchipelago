@@ -331,8 +331,8 @@ struct Bridge {
             engine.notify("Archipelago connected. Open Campaign to see your save.");
         }
         playing_ap = current.chapter && selected(current.save);
-        if (playing_ap) engine.combat_frame(current, c->room.options.value("trap_safety", true));
-        engine.set_sigil_limit(playing_ap ? c->room.options.value("max_life_sigils", 99) : 0);
+        if (playing_ap) engine.combat_frame(current, c->room.options.at("trap_safety").get<bool>());
+        engine.set_sigil_limit(playing_ap ? c->room.options.at("max_life_sigils").get<int>() : 0);
         engine.set_tutorials_disabled(disable_tutorials());
         std::deque<Event> batch;
         {
@@ -366,7 +366,6 @@ struct Bridge {
                     (c->progress.finishing.contains(current.chapter) || c->progress.finished.contains(current.chapter));
             } else {
                 c->signal(event.origin, event.command);
-                if (event.origin.chapter == 2 && event.command.starts_with("tda_check ")) engine.prepare_pickups(*c);
                 auto check = runtime.catalog.checks.find({
                     event.command.starts_with("tda_check ") ? event.origin.chapter : 0, event.command});
                 if (check != runtime.catalog.checks.end()) {
@@ -375,9 +374,10 @@ struct Bridge {
                         auto stop = std::ranges::find(test->route, check->second, &Playtest::Stop::id);
                         if (stop != test->route.end()) stop->hooked = true;
                     }
-                    const Id id = c->check_id(check->second);
+                    const Id id = check->second;
+                    if (runtime.catalog.replay_graphs.contains(id)) engine.prepare_pickups(*c);
                     const auto status = c->progress.pending.contains(id) ? "pending" :
-                        c->reported.contains(id) ? "confirmed" : c->collected(check->second) ? "partial" : "rejected";
+                        c->reported.contains(id) ? "confirmed" : "rejected";
                     log_line(std::format("Check {}: {}.", id, status));
                 } else if (event.command.starts_with("tda_check ")) log_line("Unknown pickup for this chapter.");
             }
@@ -411,7 +411,7 @@ struct Bridge {
         if (test && current.playing && !candidate) engine.visit(*test, *c);
         if (linking && !c->progress.save.empty()) log_line("Linked campaign to " + current.save + ".");
         const bool slayer = current.player && playing_ap && runtime.catalog.chapters.at(current.chapter).slayer;
-        const bool split = slayer && c->room.options.value("split_shield_saw_capabilities", true);
+        const bool split = slayer && c->room.options.at("split_shield_saw_capabilities").get<bool>();
         engine.configure_shield(slayer, !split || c->owns("Shield Block"), !split || c->owns("Shield Throw Damage"),
                                 !slayer || c->owns("Shield Recall Slam"));
         environment_only = slayer && !c->owns("Shield Charge")
@@ -659,7 +659,7 @@ void inventory(Ptr actor, bool restore) {
         std::scoped_lock guard(b.runtime.mutex);
         if (auto c = b.selected(save)) {
             weapon = c->room.options.at("loadout").front();
-            b.engine.set_sigil_limit(c->room.options.value("max_life_sigils", 99));
+            b.engine.set_sigil_limit(c->room.options.at("max_life_sigils").get<int>());
         }
     } catch (...) { b.runtime.fail("Cannot resolve the starting weapon."); }
     b.engine.start_inventory(actor, restore, weapon, b.inventory);
@@ -689,7 +689,6 @@ void execute_args(Ptr system, const Args* args, Ptr source) {
             catch (...) { b.runtime.fail("Cannot queue a test command."); }
             return;
         }
-        if (args->count == 3 && !std::strcmp(args->values[0], "tda_recover")) return command(args, nullptr);
     }
     b.execute_args(system, args, source);
 }

@@ -3,7 +3,6 @@
 #include <windows.h>
 #include <charconv>
 #include <cctype>
-#include <ctime>
 #include <fstream>
 
 namespace maykr {
@@ -56,9 +55,9 @@ Connection parse_connection(const Json& request) {
     return cfg;
 }
 
-Connection connection(const fs::path& file, bool consume) {
-    Handle input{CreateFileW(file.c_str(), GENERIC_READ | (consume ? DELETE : 0), 0, nullptr,
-        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | (consume ? FILE_FLAG_DELETE_ON_CLOSE : 0), nullptr)};
+Connection connection(const fs::path& file) {
+    Handle input{CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr,
+        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
     if (input.value == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot open the connection file.");
     char data[16385];
     DWORD n = 0;
@@ -66,18 +65,8 @@ Connection connection(const fs::path& file, bool consume) {
         throw std::runtime_error("Cannot read the connection file.");
     try {
         auto request = Json::parse(data, data + n);
-        auto cfg = parse_connection(request);
-        if (consume || request.contains("expires_at")) {
-            const auto now = std::time(nullptr);
-            const auto expires = request.at("expires_at").get<Id>();
-            if (expires <= now || expires > now + 300) throw std::runtime_error("Launch request expired. Start the client again.");
-        }
-        if (consume) {
-            if (!CloseHandle(input.value)) throw std::runtime_error("Cannot discard the connection file.");
-            input.value = INVALID_HANDLE_VALUE;
-            if (fs::exists(file)) throw std::runtime_error("Connection file changed during startup.");
-        }
-        return cfg;
+        if (request.contains("expires_at")) throw std::runtime_error("Expected a simulator configuration.");
+        return parse_connection(request);
     } catch (const Json::exception&) {
         throw std::runtime_error("Invalid connection file.");
     }

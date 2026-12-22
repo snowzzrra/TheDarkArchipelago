@@ -148,7 +148,7 @@ const Game::Pickup* Game::contact(const Frame& frame, const Campaign& campaign) 
     const auto& names = catalog.chapters.at(frame.chapter).pickups;
     if (names.empty()) return nullptr;
     auto available = [&](Id id) {
-        return campaign.locations.contains(campaign.check_id(id)) && !campaign.collected(id);
+        return campaign.locations.contains(id) && !campaign.progress.local.contains(id);
     };
     const auto now = Clock::now();
     if (pickup_map != map || pickup_player != player || pickup_chapter != frame.chapter) {

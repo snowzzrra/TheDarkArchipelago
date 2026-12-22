@@ -57,11 +57,7 @@ std::optional<int> death_interval(const Room& room) {
     auto path = root / "deathlink" / component(room.seed) /
         (std::to_string(room.team) + "-" + std::to_string(room.player) + ".json");
     std::error_code error;
-    if (!fs::exists(path, error) && !error) {
-        if (room.options.contains("deaths_before_sending")) return room.options.at("deaths_before_sending").get<int>();
-        path = root / "deathlink.json";
-        if (!fs::exists(path, error) && !error) return 1;
-    }
+    if (!fs::exists(path, error) && !error) return room.options.at("deaths_before_sending").get<int>();
     std::ifstream input(path);
     if (!input) return {};
     auto value = Json::parse(input, nullptr, false);
@@ -148,12 +144,16 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     });
     ap.set_slot_connected_handler(guarded([&](const Json& options) {
         Room id{ap.get_seed(), config.slot, ap.get_team_number(), ap.get_player_number(), options};
-        const bool testing = config.playtest_token.size() == 64 && config.server.starts_with("ws://127.0.0.1:") &&
+        const auto version = options.at("world_version").get<std::string>();
+        if (version != catalog.content_version)
+            return reject("This room requires The Dark Archipelago " + version + ". Install the " + version + " ZIP.");
+        const bool testing = MAYKR_PLAYTEST && config.playtest_token.size() == 64 && config.server.starts_with("ws://127.0.0.1:") &&
             config.seed == id.seed && id.seed.starts_with("tda-") && id.team == 0 && id.player == 1 &&
             options.contains("tda_playtest") && options.at("tda_playtest").is_object() &&
             options.at("tda_playtest").value("token", "") == config.playtest_token;
         if (testing) id.options.erase("tda_playtest");
-        else if (!config.playtest_token.empty()) return reject("Playtest server identity changed.");
+        else if (!config.playtest_token.empty() || options.contains("tda_playtest"))
+            return reject("This build or client cannot join a playtest room.");
         if (!config.seed.empty() && (config.team != id.team || config.player != id.player))
             return reject("The game and local client connected to different slots.");
         if (ap.get_game() != game || id.team < 0 || id.player <= 0 ||
@@ -375,7 +375,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 difficulty = state.death_difficulty;
                 died = state.outgoing > 0;
             }
-            if (!request.is_null() && !ap.Bounce(request, {}, {}, {"TDAPlaytest"}))
+            if (MAYKR_PLAYTEST && !request.is_null() && !ap.Bounce(request, {}, {}, {"TDAPlaytest"}))
                 log("Playtest request failed. Check the local server.");
             if (!hints.empty()) {
                 ap.LocationScouts(hints, 2);

@@ -19,7 +19,7 @@ struct Simulation final : Engine {
     const Campaign* campaign = nullptr;
     int settled_balance(const Action& action) override { return campaign->previous_balance(action.key); }
     Result apply(const Action& action) override {
-        static constexpr const char* names[] = {"give", "perk", "activate", "currency", "block", "sigil", "ammo", "unlock",
+        static constexpr const char* names[] = {"give", "perk", "activate", "currency", "block", "sigil", "unlock",
                                                 "supply", "powerup", "enemy", "drain", "debuff", "surge", "tempo",
                                                 "boost", "adaptive_ammo"};
         print(std::string(names[action.kind]) + " " + action.key + " " + std::to_string(action.amount));
@@ -44,6 +44,14 @@ struct Simulation final : Engine {
 };
 }
 
+void Campaign::recover(size_t index, bool applied) {
+    if (staged == index || !progress.uncertain.erase(index)) return;
+    credit_targets.erase(index);
+    observed_balances.erase(index);
+    if (applied) complete(index);
+    save();
+}
+
 int main(int argc, char** argv) try {
     if (argc < 2 || argc > 4) {
         std::cerr << "Usage: maykr-client (--local | connection.json) [simulation-directory] [ca.pem]\n";
@@ -52,7 +60,7 @@ int main(int argc, char** argv) try {
     const auto root = argc > 2 ? fs::path(argv[2]) : fs::path("maykr-simulation");
     Runtime runtime(executable().parent_path() / "catalog.json");
     const auto config = std::string_view(argv[1]) == "--local" ? *wait_for_client(local_folder(), runtime.stopped)
-                                                               : connection(argv[1], false);
+                                                               : connection(argv[1]);
     runtime.log = print;
     Simulation engine;
     Frame frame{"simulation", 0, true, 1, 0, true, true};
@@ -130,15 +138,18 @@ int main(int argc, char** argv) try {
                        {"held", p.uncertain}, {"delivered", p.delivered},
                        {"goal", c->goal()}, {"sigils", engine.lives}, {"death_link", c->link},
                        {"deaths_left", c->deaths_left()}}.dump());
+        } else if (command == "tda_recover") {
+            size_t index;
+            std::string decision;
+            if (input >> index >> decision && (decision == "applied" || decision == "retry"))
+                c->recover(index, decision == "applied");
         } else if (command == "tda_buy") {
             auto check = runtime.catalog.checks.find({0, line});
             if (check == runtime.catalog.checks.end() || c->progress.local.contains(check->second)) continue;
             const auto& price = runtime.catalog.prices.at(check->second);
-            if (c->previous_balance(price.stat) < price.amount) {
-                print("Insufficient funds.");
-                continue;
-            }
-            c->signal(frame, line, price.amount);
+            const auto balance = c->previous_balance(price.stat);
+            if (c->begin_purchase(frame, check->second, balance)) c->end_purchase(true, balance - price.amount);
+            else print("Purchase unavailable.");
         } else if (command.starts_with("tda_")) {
             c->signal(frame, line);
             if (line == "tda_finish") c->finish(frame.chapter);

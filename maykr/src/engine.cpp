@@ -338,9 +338,11 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
 }
 
 void Game::prepare_pickups(const Campaign& campaign) {
-    randomize_keys = campaign.room.options.value("add_secret_keys_to_pool", true);
-    shield_pod_used = campaign.collected(catalog.checks.at({2, "tda_check tutorial4_target_relay_got_shield_throw"}));
-    accelerator_used = campaign.collected(catalog.checks.at({2, "tda_check s1_facility_v2_game_target_relay_got_plasma_accelerator"}));
+    randomize_keys = campaign.room.options.at("add_secret_keys_to_pool").get<bool>();
+    auto replay = std::make_shared<std::set<std::string_view>>();
+    for (const auto& [id, graph] : catalog.replay_graphs)
+        if (campaign.progress.local.contains(id)) replay->insert(graph);
+    replay_graphs.store(std::move(replay));
 }
 
 Ptr Game::graph_descriptor(Ptr decls, Ptr (*lookup)(Ptr)) const {
@@ -351,15 +353,13 @@ Ptr Game::graph_descriptor(Ptr decls, Ptr (*lookup)(Ptr)) const {
         if (!path) continue;
         const std::string_view name = path;
         // the vanilla inventory branches can skip an interaction only after its AP check
-        if ((name == "maps/game/sp/m2_hebeth/m2_hebeth_s1_facility_v2_game/game_info_logic_starting_area" && shield_pod_used) ||
-            (name == "maps/game/sp/m2_hebeth/m2_hebeth_s1_facility_v2_game/game_info_logic_1" && accelerator_used)) {
+        if (auto replay = replay_graphs.load(); replay && replay->contains(name)) {
             const auto descriptor = lookup(decls);
             log_line(std::format("Collected pickup, vanilla descriptor {}: {}", descriptor ? "found" : "missing", name));
             return descriptor;
         }
         if (name == "gameplay/level_transition" || name == "gameplay/progression/mobile_armament_pod_class" ||
-            name.starts_with("maps/game/sp/m1_intro/") || name.starts_with("maps/game/sp/m2_hebeth/") ||
-            name.starts_with("maps/game/sp/m2b_hebeth_atlan/") ||
+            std::ranges::any_of(catalog.map_prefixes, [name](const auto& prefix) { return name.starts_with(prefix); }) ||
             name.starts_with("maps/prefabs/gameplay/progression/mobile_armament_pod/") ||
             name.starts_with("maps/prefabs/gameplay/progression/gold_large/") ||
             (randomize_keys && name.starts_with("maps/prefabs/gameplay/keycards/secret_key/"))) {
@@ -383,7 +383,7 @@ void Game::register_commands(Ptr instance, Command handler) {
     const int mode = call<int>(method(system, 8), system);
     for (int m : {0, 1}) {
         call<void>(method(system, 0x10), system, m);
-        for (const char* name : {"tda_check", "tda_mastery", "tda_finish", "tda_exit", "tda_recover"})
+        for (const char* name : {"tda_check", "tda_mastery", "tda_finish", "tda_exit"})
             call<void>(method(system, 0x18), system, name, handler, "The Dark Archipelago", nullptr, 2);
         for (const char* name : playtest_commands)
             call<void>(method(system, 0x18), system, name, handler, "Archipelago playtest", nullptr, 2);
@@ -1115,8 +1115,6 @@ Result Game::apply(const Action& action) {
             if (*owned) return Result::applied;
         }
         return call<bool>(give, player, key, "1") ? Result::applied : Result::retry;
-    case Action::ammo:
-        return call<bool>(give, player, "ammo", "1") ? Result::applied : Result::retry;
     case Action::adaptive_ammo:
         return adaptive_ammo();
     case Action::supply:

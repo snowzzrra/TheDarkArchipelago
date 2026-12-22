@@ -98,7 +98,8 @@ public:
     Ptr map = nullptr;
 private:
     const Catalog& catalog;
-    std::atomic_bool randomize_keys = false, shield_pod_used = false, accelerator_used = false;
+    std::atomic_bool randomize_keys = false;
+    std::atomic<std::shared_ptr<const std::set<std::string_view>>> replay_graphs;
     Ptr system = nullptr, world, player = nullptr;
     Ptr physics_origin, entity_origin, can_touch, usable, marker_state;
     Ptr pickup_map = nullptr, pickup_player = nullptr;

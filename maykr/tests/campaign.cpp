@@ -11,8 +11,10 @@ using namespace maykr;
 using wswrap::WS;
 
 const Room room{"A", "Atlan", 0, 1, {
-    {"world_version", "0.1.0"}, {"mission_complete_checks", true}, {"campaign", "campaign/main"}, {"chapter_order", "chapter_access"},
+    {"world_version", "0.1.1"}, {"campaign", "campaign/main"}, {"chapter_order", "chapter_access"},
     {"chapters", {1, 2, 3}}, {"starting_chapters", {2}}, {"goal_chapter_as_item", false},
+    {"split_shield_saw_capabilities", true}, {"add_secret_keys_to_pool", true}, {"max_life_sigils", 99},
+    {"mastery_requirements", "original"}, {"trap_safety", true}, {"deaths_before_sending", 1},
     {"loadout", {51000001, 51000021, 51000031}}, {"death_link", false}, {"death_link_mode", "soft"}
 }};
 const Frame hebeth{"AUTOSAVE0", 2, true};
@@ -235,7 +237,7 @@ void delivery(const fs::path& path, const fs::path& profile) {
             save.play(*r.campaign);
             require(r.campaign->notices.size() == queued + 2, "Sync repeated or lost a delivery notice.");
             require(save.effects[wallet] == 1500 && !save.lives, "Replay lost a copy or restored a spent Sigil.");
-            history.push_back({51000111, 51101004, 1});
+            history.push_back({51000111, 51101101, 1});
             receive(socket, history);
             save.play(*r.campaign);
             const auto& upgrade = r.catalog.items.at(51000111);
@@ -250,7 +252,8 @@ void delivery(const fs::path& path, const fs::path& profile) {
             require(r.campaign->owns(upgrade.name) && r.campaign->notices.size() == before &&
                     r.campaign->notices.back().title == "Impaler",
                     "The weapon notice must include the stored upgrade without repeating its receipt.");
-            history.insert(history.end(), {{51000056, 105, 2}, {51000056, 106, 2}});
+            for (Id ammo = 51000301; ammo <= 51000306; ++ammo)
+                history.insert(history.end(), {{ammo, ammo * 2, 2}, {ammo, ammo * 2 + 1, 2}});
             receive(socket, history);
             for (int i = 0; i < 8; ++i) r.campaign->tick(hebeth, save);
         }
@@ -294,14 +297,13 @@ void delivery(const fs::path& path, const fs::path& profile) {
 
 void isolation(const fs::path& path, const fs::path& profile) {
     const auto file = profile / "connection.json";
-    expect_rejection([&] { connection(file, true); });
+    expect_rejection([&] { connection(file); });
     Json request{{"server", "wss://test.invalid:38281"}, {"slot", room.slot}, {"password", ""}, {"expires_at", 1}};
     store(file, request);
-    expect_rejection([&] { connection(file, true); });
-    require(!fs::exists(file), "Expired request retained.");
-    request["expires_at"] = std::time(nullptr) + 120;
+    expect_rejection([&] { connection(file); });
+    request.erase("expires_at");
     store(file, request);
-    require(connection(file, true).slot == room.slot && !fs::exists(file), "Launch request was not consumed.");
+    require(connection(file).slot == room.slot && fs::exists(file), "Lost the simulator configuration.");
 
     Catalog catalog(path);
     {
@@ -385,22 +387,24 @@ void purchases(const fs::path& path, const fs::path& profile) {
         require(save.effects[wallet] == 500 && save.effects[second] == 1 && campaign.progress.local.empty(),
                 "An AP upgrade or server check counted as a purchase.");
         campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1");
-        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1", 25);
+        require(!campaign.begin_purchase(hebeth, 51102001, 25), "Insufficient balance accepted.");
         require(campaign.progress.local.empty(), "An unpaid tier counted as a purchase.");
+        require(campaign.begin_purchase(hebeth, 51102001, save.effects[wallet]), "Shrine payment refused.");
         save.effects[wallet] -= 50;
-        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1", 50);
+        campaign.end_purchase(true, save.effects[wallet]);
         save.play(campaign);
         require(campaign.progress.local.contains(51102001) && campaign.progress.pending.empty(),
                 "A server check suppressed or repeated a local purchase.");
         require(!save.effects[first] && save.effects[wallet] == 450, "Payment granted the upgrade or changed twice.");
+        require(campaign.begin_purchase(hebeth, 51102002, save.effects[wallet]), "Shrine payment refused.");
         save.effects[wallet] -= 125;
-        campaign.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2", 125);
+        campaign.end_purchase(true, save.effects[wallet]);
     }
     Campaign resumed(catalog, room, profile);
     require(resumed.progress.local == std::set<Id>{51102001, 51102002}, "Lost paid levels after checkpoint.");
     history.push_back({51000101, 103, 2});
     resumed.reconcile(0, history, {51102001});
-    resumed.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t2", 125);
+    require(!resumed.begin_purchase(hebeth, 51102002, save.effects[wallet]), "Repeated a paid purchase.");
     save.play(resumed);
     require(resumed.progress.pending == std::set<Id>{51102002}, "Incorrect purchase queue after checkpoint.");
     require(save.effects[wallet] == 325 && save.effects[first] == 1 && save.effects[second] == 1,
@@ -522,8 +526,9 @@ void recovery(const fs::path& path, const fs::path& profile) {
             c.reconcile(0, history, {});
             bind_save(c);
             paid.play(c);
+            require(c.begin_purchase(hebeth, 51102001, paid.effects[wallet]), "Shrine payment refused.");
             paid.effects[wallet] -= 50;
-            c.signal(hebeth, "tda_buy quest_unlockable_weapon_combat_shotgun perks_t1", 50);
+            c.end_purchase(true, paid.effects[wallet]);
         }
         Campaign resumed(catalog, room, profile / "spent");
         resumed.reconcile(0, history, {51102001});

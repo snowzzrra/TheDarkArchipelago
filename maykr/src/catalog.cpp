@@ -124,20 +124,13 @@ Catalog::Catalog(const fs::path& file) {
         if (data.family == "bonus_gold")
             data.actions.push_back({Action::currency, wallets.at(entry.at("key").get<std::string>()), entry.at("amount")});
     }
-    // rooms with individual ammo rewards use the same amounts as the adaptive cache
-    auto ammo = [&](Id id, const char* name, const char* family, const char* key, int amount) {
-        Action refill{Action::supply, key, amount};
-        ammo_pools[family].refill = refill;
-        items.emplace(id, Item{name, "supply", {refill}}).first->second.filler = true;
-    };
-    ammo(51000205, "Shotgun Ammo", "shotgun", "ammo/slayer/pool/shells", 10);
-    ammo(51000206, "Spike Ammo", "railspike", "ammo/slayer/pool/spikes", 20);
-    ammo(51000207, "Cell Ammo", "plasma_rifle", "ammo/slayer/pool/cells", 50);
-    ammo(51000208, "Skull Ammo", "skullcrusher", "ammo/slayer/pool/skulls", 50);
-    ammo(51000209, "Rocket Ammo", "launcher", "ammo/slayer/pool/launcher", 3);
-    ammo(51000210, "Soul Ammo", "reanimator", "ammo/slayer/pool/souls", 10);
-    ammo(51000211, "BFC Ammo", "bfg", "ammo/slayer/base/bfg", 1);
-    items.emplace(51000054, Item{"Ammo Refill", "ammo", {{Action::ammo, "initialAmmoDecl"}}}).first->second.filler = true;
+    ammo_pools["shotgun"].refill = {Action::supply, "ammo/slayer/pool/shells", 10};
+    ammo_pools["railspike"].refill = {Action::supply, "ammo/slayer/pool/spikes", 20};
+    ammo_pools["plasma_rifle"].refill = {Action::supply, "ammo/slayer/pool/cells", 50};
+    ammo_pools["skullcrusher"].refill = {Action::supply, "ammo/slayer/pool/skulls", 50};
+    ammo_pools["launcher"].refill = {Action::supply, "ammo/slayer/pool/launcher", 3};
+    ammo_pools["reanimator"].refill = {Action::supply, "ammo/slayer/pool/souls", 10};
+    ammo_pools["bfg"].refill = {Action::supply, "ammo/slayer/base/bfg", 1};
     for (const auto& entry : campaign->at("items")) {
         if (entry.at("action") == "weapon")
             ammo_pools.at(entry.at("weapon_class").get<std::string>()).weapons.emplace_back(
@@ -150,6 +143,7 @@ Catalog::Catalog(const fs::path& file) {
             shield_capabilities.push_back(it->first);
         }
     }
+    content_version = campaign->at("content_version");
     for (const auto& chapter : campaign->at("chapters")) {
         int n = chapter.at("number");
         if (n > campaign->at("published_through").get<int>()) continue;
@@ -159,8 +153,8 @@ Catalog::Catalog(const fs::path& file) {
                                     chapter.value("slayer", false), chapter.contains("shrines") && !chapter.at("shrines").empty(),
                                     chapter.at("completion").at("quest"), chapter.at("checkpoint"), chapter.at("name")});
         auto& source = chapters.at(n);
+        map_prefixes.insert("maps/" + source.map.substr(0, source.map.rfind('/') + 1));
         for (const auto& loc : chapter.at("locations")) {
-            source.locations.insert(loc.at("id").get<Id>());
             if (loc.at("category") == "Mission Complete") {
                 source.mission_complete = loc.at("id");
                 location_names.emplace(source.mission_complete, loc.at("name").get<std::string>());
@@ -172,26 +166,13 @@ Catalog::Catalog(const fs::path& file) {
                 source.missions.push_back({loc.at("id"), loc.at("quest"), loc.value("collect", Counts{})});
                 continue;
             }
+            source.locations.insert(loc.at("id").get<Id>());
+            if (loc.contains("replay_graph")) replay_graphs.emplace(loc.at("id").get<Id>(), loc.at("replay_graph"));
             if (loc.contains("physical")) source.physical.emplace(loc.at("id").get<Id>(), loc.at("physical").get<Counts>());
             const auto entity = loc.at("entity").get<std::string>();
             if (loc.value("event", "") == "EntityOnPickUp") source.pickups.insert(entity);
             if (loc.at("category") == "Secret Key") secret_keys.emplace(entity, loc.at("id").get<Id>());
             check(n, "tda_check " + entity, loc);
-        }
-        if (!chapter.contains("gold_groups")) continue;
-        for (const auto& group : chapter.at("gold_groups")) {
-            const auto id = group.at("id").get<Id>();
-            auto& members = gold_groups[id];
-            if (!location_names.emplace(id, group.at("name").get<std::string>()).second)
-                throw std::runtime_error("Duplicate Gold group.");
-            source.locations.insert(id);
-            for (Id pile : group.at("members")) {
-                if (!source.physical.contains(pile) || source.physical.at(pile).at("Gold") != 1 ||
-                    !pile_groups.emplace(pile, id).second)
-                    throw std::runtime_error("Invalid Gold pile.");
-                members.insert(pile);
-            }
-            if (members.size() < 2) throw std::runtime_error("Incomplete Gold group.");
         }
     }
     for (const auto& tree : campaign->at("shop")) {
@@ -233,24 +214,18 @@ int Catalog::chapter(std::string map) const {
 }
 
 std::set<Id> Catalog::locations(const Json& slot) const {
-    if (slot.at("world_version") != "0.1.0" || slot.at("campaign") != "campaign/main")
-        throw std::runtime_error("This Maykr build requires world 0.1.0 and the main campaign.");
+    if (slot.at("campaign") != "campaign/main") throw std::runtime_error("Expected the main campaign.");
     const auto route = slot.at("chapters").get<std::vector<int>>();
     const auto starts = slot.at("starting_chapters").get<std::set<int>>();
     const auto order = slot.at("chapter_order").get<std::string>();
     const auto mode = slot.at("death_link_mode").get<std::string>();
-    if (slot.contains("deaths_before_sending")) {
-        const auto& interval = slot.at("deaths_before_sending");
-        if (!interval.is_number_integer() || interval < 1 || interval > 99)
-            throw std::runtime_error("Invalid DeathLink interval.");
-    }
-    const auto piles = slot.value("gold_pile_checks", "individual");
-    if (slot.contains("max_life_sigils")) {
-        const auto& limit = slot.at("max_life_sigils");
-        if (!limit.is_number_integer() || limit < 3 || limit > 99)
-            throw std::runtime_error("Invalid Life Sigil limit.");
-    }
-    const auto mastery = slot.value("mastery_requirements", "original");
+    const auto& interval = slot.at("deaths_before_sending");
+    if (!interval.is_number_integer() || interval < 1 || interval > 99)
+        throw std::runtime_error("Invalid DeathLink interval.");
+    const auto& limit = slot.at("max_life_sigils");
+    if (!limit.is_number_integer() || limit < 3 || limit > 99)
+        throw std::runtime_error("Invalid Life Sigil limit.");
+    const auto& mastery = slot.at("mastery_requirements");
     const auto loadout = slot.at("loadout").get<std::vector<Id>>();
     std::set<int> active(route.begin(), route.end());
     if (route.size() < 2 || chapters.empty() || route.back() != chapters.rbegin()->first ||
@@ -261,12 +236,11 @@ std::set<Id> Catalog::locations(const Json& slot) const {
         (order != "random_order" && !std::ranges::is_sorted(route)) ||
         (order != "chapter_access" && (starts != std::set{route.front()} || slot.at("goal_chapter_as_item") != false)) ||
         (mode != "soft" && mode != "hardcore") || !slot.at("death_link").is_boolean() ||
-        (piles != "grouped" && piles != "individual") ||
         (mastery != "original" && mastery != "half" && mastery != "quarter") ||
         !slot.at("goal_chapter_as_item").is_boolean() || loadout.size() != 3 ||
-        (slot.contains("split_shield_saw_capabilities") && !slot.at("split_shield_saw_capabilities").is_boolean()) ||
-        (slot.contains("add_secret_keys_to_pool") && !slot.at("add_secret_keys_to_pool").is_boolean()) ||
-        (slot.contains("trap_safety") && !slot.at("trap_safety").is_boolean()) ||
+        !slot.at("split_shield_saw_capabilities").is_boolean() ||
+        !slot.at("add_secret_keys_to_pool").is_boolean() ||
+        !slot.at("trap_safety").is_boolean() ||
         !items.at(loadout[0]).starter || items.at(loadout[0]).family != "weapon" || items.at(loadout[1]).family != "melee" ||
         items.at(loadout[2]).family != "shield")
         throw std::runtime_error("Unsupported slot data.");
@@ -274,18 +248,15 @@ std::set<Id> Catalog::locations(const Json& slot) const {
     if (!std::ranges::any_of(route, [&](int n) { return chapters.at(n).shrine; }))
         throw std::runtime_error("Campaign route has no Sentinel Shrine.");
     std::set<Id> result;
-    const bool mission_checks = slot.value("mission_complete_checks", false);
     for (int n : route) {
         const auto& chapter = chapters.at(n);
-        for (Id id : chapter.locations) {
-            if (!mission_checks && id == chapter.mission_complete) continue;
-            if (piles == "grouped" ? pile_groups.contains(id) : gold_groups.contains(id)) continue;
-            result.insert(id);
-        }
+        result.insert(chapter.locations.begin(), chapter.locations.end());
+        result.insert(chapter.mission_complete);
+        for (const auto& mission : chapter.missions) result.insert(mission.location);
     }
     for (const auto& [source, id] : checks)
         if (!source.first) result.insert(id);
-    if (!slot.value("add_secret_keys_to_pool", true))
+    if (!slot.at("add_secret_keys_to_pool").get<bool>())
         for (const auto& [entity, id] : secret_keys) result.erase(id);
     return result;
 }

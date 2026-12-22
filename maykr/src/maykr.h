@@ -40,14 +40,14 @@ struct Connection {
 };
 fs::path executable();
 fs::path local_folder();
-Connection connection(const fs::path& file, bool consume);
+Connection connection(const fs::path& file);
 Connection parse_connection(const Json& request);
 std::optional<Connection> wait_for_client(const fs::path& root, const std::atomic_bool& stopped);
 void store(const fs::path& file, const Json& value);
 std::string component(std::string_view name);
 
 struct Action {
-    enum Kind { give, perk, activate, currency, block, sigil, ammo, unlock, supply, powerup, enemy, drain,
+    enum Kind { give, perk, activate, currency, block, sigil, unlock, supply, powerup, enemy, drain,
                 debuff, surge, tempo, boost, adaptive_ammo } kind;
     std::string key;
     int amount = 1;
@@ -102,8 +102,9 @@ struct Catalog {
     std::map<std::string, AmmoPool> ammo_pools;
     std::vector<Id> shield_capabilities;
     std::map<std::string, Id, std::less<>> secret_keys;
-    std::map<Id, Id> pile_groups;
-    std::map<Id, std::set<Id>> gold_groups;
+    std::string content_version;
+    std::map<Id, std::string> replay_graphs;
+    std::set<std::string> map_prefixes;
     std::map<Id, Price> prices;
     std::map<std::string, Id, std::less<>> weapon_purchases;
     std::map<std::string, std::string, std::less<>> upgrade_perks;
@@ -223,10 +224,10 @@ public:
     void received(size_t index, std::string detail);
     void reconcile(size_t first, const std::vector<Receipt>& items, const std::set<Id>& checked);
     void acknowledge(const std::set<Id>& checked);
-    Id check_id(Id source) const;
-    bool collected(Id source) const;
+    bool collected(Id id) const { return progress.local.contains(id) || reported.contains(id); }
     ChapterChecks chapter_checks(int number) const;
-    void signal(const Frame& frame, const std::string& command, int spent = 0);
+    void signal(const Frame& frame, const std::string& command);
+    void recover(size_t index, bool applied);
     bool begin_purchase(const Frame& frame, Id id, int balance);
     void end_purchase(bool paid, int balance);
     void finish(int chapter);
@@ -241,17 +242,14 @@ public:
     int destination() const;
     const std::string& reserved_save() const { return reservation; }
     fs::path directory() const { return file.parent_path(); }
-    bool uses_game_prefix() const { return legacy; }
     bool reserve(const std::string& native, bool occupied);
     bool selected(const std::string& native) const { return !native.empty() && native == reservation; }
 private:
-    fs::path file, account;
-    std::set<Id> gold_piles;
+    fs::path file;
     std::vector<Id> loadout;
     std::vector<size_t> server_order;
     std::set<size_t> missing;
     std::string reservation;
-    bool legacy = false;
     void* lock = nullptr;
     std::string last_prompt;
     uintptr_t last_player = 0;
@@ -276,7 +274,6 @@ private:
     std::optional<size_t> staged;
     std::set<std::string, std::less<>> owned;
     void save();
-    fs::path reservation_path(const std::string& native) const;
     bool owns_save(const std::string& native) const;
     void confirm(const Frame& frame);
     Action delivery(size_t index, size_t step) const;
@@ -291,9 +288,13 @@ private:
     void deliver(const Frame& frame, bool playable, Engine& engine);
 };
 
+#if MAYKR_PLAYTEST
 inline constexpr const char* playtest_commands[] = {
     "tda_goto", "tda_give", "tda_missing", "tda_next", "tda_tour", "tda_reset"
 };
+#else
+inline constexpr std::array<const char*, 0> playtest_commands{};
+#endif
 inline constexpr char playtest_only[] = "This command requires a connected playtest.py room.";
 bool is_playtest_command(std::string_view name);
 
