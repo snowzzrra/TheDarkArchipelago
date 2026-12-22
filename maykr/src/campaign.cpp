@@ -60,7 +60,8 @@ Campaign::Campaign(const Catalog& catalog, Room id, fs::path account)
                 !std::ranges::includes(progress.local, progress.pending))
                 throw std::runtime_error("Invalid local campaign progress.");
             const auto chapters = room.options.at("chapters").get<std::set<int>>();
-            if (!std::ranges::includes(chapters, progress.finished) ||
+            if ((progress.resume && !chapters.contains(progress.resume)) ||
+                !std::ranges::includes(chapters, progress.finished) ||
                 !std::ranges::includes(chapters, progress.finishing))
                 throw std::runtime_error("Invalid chapter progress.");
             for (auto index : progress.delivered)
@@ -359,16 +360,9 @@ void Campaign::record(Id id) {
 }
 
 void Campaign::missions(const Chapter& chapter, Engine& engine) {
-    Counts totals;
-    for (const auto& [id, values] : chapter.physical)
-        if (progress.local.contains(id))
-            for (const auto& [kind, count] : values) totals[kind] += count;
-    for (const auto& mission : chapter.missions) {
-        if (progress.local.contains(mission.location)) continue;
-        if (mission.collect.empty() ? engine.completed(mission.quest) :
-            std::ranges::all_of(mission.collect, [&](const auto& need) { return totals[need.first] >= need.second; }))
+    for (const auto& mission : chapter.missions)
+        if (!progress.local.contains(mission.location) && engine.completed(mission.quest))
             record(mission.location);
-    }
 }
 
 void Campaign::complete(size_t index) {
@@ -592,9 +586,9 @@ void Campaign::announce(const Frame& frame, Engine& engine) {
     for (auto it = notices.begin(); it != notices.end(); ++it) {
         if (!it->stored.empty() &&
             (!applied(it->index) || !std::ranges::all_of(it->stored, [&](size_t i) { return applied(i); }))) {
-            if (!it->waiting_shown && frame.chapter && !catalog.chapters.at(frame.chapter).slayer) {
+            if (!it->waiting_shown && frame.chapter && (!frame.on_foot || !catalog.chapters.at(frame.chapter).slayer)) {
                 it->waiting_shown = true;
-                engine.announce({Notice::received, it->title, "Waiting for a Slayer chapter"});
+                engine.announce({Notice::received, it->title, "Waiting for Slayer control"});
                 next_notice = now + 2800ms;
                 return;
             }
@@ -626,8 +620,8 @@ void Campaign::announce(const Frame& frame, Engine& engine) {
                 notice.detail = "Waiting for " + *missing;
             else if (item.family == "secret_key" && item.chapter != frame.chapter)
                 notice.detail = "Waiting for " + catalog.chapters.at(item.chapter).name;
-            else if (!frame.chapter || !catalog.chapters.at(frame.chapter).slayer)
-                notice.detail = "Waiting for a Slayer chapter";
+            else if (!frame.chapter || !frame.on_foot || !catalog.chapters.at(frame.chapter).slayer)
+                notice.detail = "Waiting for Slayer control";
             else if (item.tiers)
                 notice.detail = "Applying capacity upgrade";
             else if (item.family == "powerup" && (!in_combat || (i < waiting_end && !ready_powerups.contains(i)))) {
@@ -703,8 +697,15 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         else prompt("Load " + reservation + " to play this campaign.");
         return;
     }
-    const bool active = frame.playing && accessible(frame.chapter);
-    const bool playable = active && catalog.chapters.at(frame.chapter).slayer;
+    const bool entered = (frame.playing || frame.player) && accessible(frame.chapter);
+    const bool active = entered && frame.playing;
+    const bool playable = active && frame.on_foot && catalog.chapters.at(frame.chapter).slayer;
+    if (frame.on_foot && !was_on_foot) restore = true;
+    was_on_foot = frame.on_foot;
+    if (entered && progress.resume != frame.chapter) {
+        progress.resume = frame.chapter;
+        save();
+    }
     if (active && frame.difficulty >= 0 && frame.difficulty <= 5) {
         death_difficulty = frame.difficulty;
         if (!wants_death_link()) {
@@ -742,7 +743,7 @@ void Campaign::tick(const Frame& frame, Engine& engine) {
         if (restore) next_try = now + std::chrono::seconds(2);
     }
     if (playable && persisted()) reconcile_credits(engine);
-    if (active && now >= next_mission) {
+    if (entered && now >= next_mission) {
         missions(catalog.chapters.at(frame.chapter), engine);
         next_mission = now + std::chrono::seconds(1);
     }

@@ -76,7 +76,6 @@ using Counts = std::map<std::string, int>;
 struct Mission {
     Id location;
     std::string quest;
-    Counts collect;
 };
 struct Chapter {
     int number;
@@ -85,14 +84,15 @@ struct Chapter {
     bool slayer, shrine;
     std::string completion, checkpoint, name;
     std::set<Id> locations;
-    std::map<Id, Counts> physical;
+    std::string map_info;
+    std::set<std::string, std::less<>> checkpoints;
     std::vector<Mission> missions;
     std::set<std::string> pickups;
     Id mission_complete = 0;
 };
 struct Catalog {
     explicit Catalog(const fs::path& file);
-    int chapter(std::string map) const;
+    int chapter(std::string map, std::string_view checkpoint = {}, int part = 0) const;
     std::set<Id> locations(const Json& slot) const;
     std::map<Id, Item> items;
     struct AmmoPool {
@@ -101,7 +101,8 @@ struct Catalog {
     };
     std::map<std::string, AmmoPool> ammo_pools;
     std::vector<Id> shield_capabilities;
-    std::map<std::string, Id, std::less<>> secret_keys;
+    std::set<Id> secret_keys;
+    std::set<std::string, std::less<>> key_props;
     std::string content_version;
     std::map<Id, std::string> replay_graphs;
     std::set<std::string> map_prefixes;
@@ -137,12 +138,13 @@ struct Progress {
     std::string save;
     std::set<Id> local, pending;
     std::set<int> finishing, finished;
+    int resume = 0;
     std::vector<Receipt> history;
     size_t next = 0;
     std::set<size_t> delivered;
     std::map<size_t, size_t> steps;
     std::set<size_t> uncertain;
-    NLOHMANN_DEFINE_TYPE_INTRUSIVE(Progress, save, local, pending, finishing, finished, history, next, delivered, steps, uncertain)
+    NLOHMANN_DEFINE_TYPE_INTRUSIVE(Progress, save, local, pending, finishing, finished, resume, history, next, delivered, steps, uncertain)
 };
 
 struct Frame {
@@ -152,7 +154,7 @@ struct Frame {
     uintptr_t player = 0;
     int difficulty = 0;
     bool combat = false, safe_combat = false;
-    bool hud_visible = true;
+    bool hud_visible = true, on_foot = true;
 };
 enum class Result { applied, retry, pending, uncertain, saving };
 struct Notice {
@@ -254,6 +256,7 @@ private:
     std::string last_prompt;
     uintptr_t last_player = 0;
     int last_chapter = 0;
+    bool was_on_foot = false;
     int death_interval = 1, deaths = 0;
     int shown_chapter = 0, shown_deaths = 0;
     bool restore = true;

@@ -153,6 +153,8 @@ Catalog::Catalog(const fs::path& file) {
                                     chapter.value("slayer", false), chapter.contains("shrines") && !chapter.at("shrines").empty(),
                                     chapter.at("completion").at("quest"), chapter.at("checkpoint"), chapter.at("name")});
         auto& source = chapters.at(n);
+        source.map_info = chapter.value("map_info", source.map);
+        if (chapter.contains("checkpoints")) chapter.at("checkpoints").get_to(source.checkpoints);
         map_prefixes.insert("maps/" + source.map.substr(0, source.map.rfind('/') + 1));
         for (const auto& loc : chapter.at("locations")) {
             if (loc.at("category") == "Mission Complete") {
@@ -163,15 +165,17 @@ Catalog::Catalog(const fs::path& file) {
             if (loc.at("category") == "Mission Challenge") {
                 location_names.emplace(loc.at("id").get<Id>(), loc.at("name").get<std::string>());
                 preview(loc);
-                source.missions.push_back({loc.at("id"), loc.at("quest"), loc.value("collect", Counts{})});
+                source.missions.push_back({loc.at("id"), loc.at("quest")});
                 continue;
             }
             source.locations.insert(loc.at("id").get<Id>());
             if (loc.contains("replay_graph")) replay_graphs.emplace(loc.at("id").get<Id>(), loc.at("replay_graph"));
-            if (loc.contains("physical")) source.physical.emplace(loc.at("id").get<Id>(), loc.at("physical").get<Counts>());
             const auto entity = loc.at("entity").get<std::string>();
             if (loc.value("event", "") == "EntityOnPickUp") source.pickups.insert(entity);
-            if (loc.at("category") == "Secret Key") secret_keys.emplace(entity, loc.at("id").get<Id>());
+            if (loc.at("category") == "Secret Key") {
+                secret_keys.insert(loc.at("id").get<Id>());
+                key_props.insert(entity);
+            }
             check(n, "tda_check " + entity, loc);
         }
     }
@@ -207,9 +211,13 @@ Catalog::Catalog(const fs::path& file) {
     }
 }
 
-int Catalog::chapter(std::string map) const {
+int Catalog::chapter(std::string map, std::string_view checkpoint, int part) const {
     map = path_key(std::move(map));
-    for (const auto& [n, ch] : chapters) if (ch.map == map) return n;
+    for (const auto& [n, ch] : chapters) {
+        if (ch.map != map) continue;
+        if (ch.checkpoints.empty() || (checkpoint.empty() ? n == part : ch.checkpoints.contains(checkpoint)))
+            return n;
+    }
     return 0;
 }
 
@@ -228,7 +236,7 @@ std::set<Id> Catalog::locations(const Json& slot) const {
     const auto& mastery = slot.at("mastery_requirements");
     const auto loadout = slot.at("loadout").get<std::vector<Id>>();
     std::set<int> active(route.begin(), route.end());
-    if (route.size() < 2 || chapters.empty() || route.back() != chapters.rbegin()->first ||
+    if (route.size() < 6 || chapters.empty() || route.back() != chapters.rbegin()->first ||
         active.size() != route.size() || starts.empty() || starts.size() > 3 ||
         starts.size() != slot.at("starting_chapters").size() ||
         !std::ranges::includes(active, starts) || starts.contains(route.back()) ||
@@ -245,6 +253,8 @@ std::set<Id> Catalog::locations(const Json& slot) const {
         items.at(loadout[2]).family != "shield")
         throw std::runtime_error("Unsupported slot data.");
     for (int n : route) if (!chapters.contains(n)) throw std::runtime_error("Unknown chapter.");
+    if (!chapters.at(slot.at("starting_chapters").front()).slayer)
+        throw std::runtime_error("Campaign must start in a Slayer chapter.");
     if (!std::ranges::any_of(route, [&](int n) { return chapters.at(n).shrine; }))
         throw std::runtime_error("Campaign route has no Sentinel Shrine.");
     std::set<Id> result;
@@ -257,7 +267,7 @@ std::set<Id> Catalog::locations(const Json& slot) const {
     for (const auto& [source, id] : checks)
         if (!source.first) result.insert(id);
     if (!slot.at("add_secret_keys_to_pool").get<bool>())
-        for (const auto& [entity, id] : secret_keys) result.erase(id);
+        for (Id id : secret_keys) result.erase(id);
     return result;
 }
 }
