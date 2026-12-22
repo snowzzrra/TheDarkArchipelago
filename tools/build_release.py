@@ -76,7 +76,7 @@ def build(version, extract, packager, maykr_build, apworld, output, gamedir=None
         stage = Path(temp)
         logo = stage / "logo"
         model = build_logo.build(logo_obj, gamedir or packager.parent, logo)
-        build_content.build(extract.resolve(), packager.resolve(), stage, gamedir, logo)
+        build_content.build(extract.resolve(), packager.resolve(), stage, json.loads(catalog), gamedir, logo)
         mod = stage / build_content.MOD
         manifest = (mod / "darkagesmod.txt").read_text("utf-8")
         match = re.search(r'^\s*version\s*=\s*"([\w.+-]+)"', manifest, re.MULTILINE)
@@ -102,7 +102,7 @@ def build(version, extract, packager, maykr_build, apworld, output, gamedir=None
 
 def main():
     parser = argparse.ArgumentParser(description="Build The Dark Archipelago release ZIP.")
-    parser.add_argument("--version", required=True, help="Release version, e.g. 0.1.0")
+    parser.add_argument("--version", required=True, help="Release version, e.g. 0.1.1")
     parser.add_argument("--extract", type=Path, required=True, help="Atlan Resource Extractor output")
     parser.add_argument("--packager", type=Path, required=True, help="Atlan Mod Packager executable")
     parser.add_argument("--gamedir", type=Path, help="Game directory if the Packager is installed elsewhere")

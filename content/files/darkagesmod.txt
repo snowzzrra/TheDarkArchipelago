@@ -3,20 +3,13 @@ modinfo = {
     game = "Doom The Dark Ages"
     author = "The Dark Archipelago"
     description = "Archipelago campaign content for Maykr Core"
-    version = "0.1.0"
+    version = "0.1.1"
     loadPriority = 1
     requiredVersion = 10
 }
 mapresources = {
     "common" {
         shared
-    }
-    "game/sp/m1_intro/m1_intro" {
-        pickups
-    }
-    "game/sp/m2_hebeth/m2_hebeth" {
-        pickups
-        hebeth
     }
 }
 assets = {
@@ -37,11 +30,5 @@ assets = {
         "image/art/pickups/archipelago/archipelago_logo_atlas.tga$streamed$mtlkind=albedo"
         "image/art/pickups/archipelago/logo_e.tga$bc1srgb$streamed$mtlkind=bloommask"
         "propItem/propitem/archipelago/check"
-    }
-    hebeth {
-        "propItem/propitem/archipelago/gold_large"
-        "propItem/propitem/archipelago/gold_medium"
-        "propItem/propitem/archipelago/gold_small"
-        "logicEntity/archipelago/leader"
     }
 }

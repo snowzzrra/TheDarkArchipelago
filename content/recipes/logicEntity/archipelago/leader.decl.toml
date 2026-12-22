@@ -1,12 +1,6 @@
 source = 'logicEntity/game/ai_scripts/leader.decl'
-replace = [
-    ['game/ai_scripts/leader', 'archipelago/leader', 101],
-]
 
 [graph]
 redirect = [
     [430008493, 3331650934, 5, 2145978671, 0, 2964755316, 0],
-]
-nodes = [
-    [2964755316, 9000, 'ExecuteConsoleCommand', 'tda_check s3c_atlan_church_exterior_combat_combat_encounter_manager_goredeck_leader'],
 ]

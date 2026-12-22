@@ -1,0 +1,99 @@
+["Toy"]
+pickup_model = 'art/pickups/collectible/question_mark.idasset'
+drop = ['logicFXList', 'materialRemap']
+
+["Life Sigil"]
+pickup_model = 'art/pickups/health/health_extra_life.lwo'
+replace = [
+    ['''			physicsAttributes = "propAttribs/lootdrop/health";
+''', ''],
+    ['''			updateFX = true;
+''', ''],
+]
+drop = ['logicFXList', 'materialRemap']
+
+["Codex"]
+pickup_model = 'art/pickups/codex/codex_a.idasset'
+replace = [
+    ['''			thinkComponentDecl = "propCoopRotateBob/bob_rotate";
+''', ''],
+]
+
+["gold_small"]
+pickup_model = 'art/pickups/currency/currency_gold_bar.idasset'
+replace = [
+    ['''
+				emissiveScale = 0.500000;
+''', ''],
+]
+drop = ['logicFXList']
+
+["gold_medium"]
+pickup_model = 'art/pickups/currency/currency_gold_bars.idasset'
+pickup_item = 'gold_medium'
+replace = [
+    ['''
+				emissiveScale = 0.500000;
+''', ''],
+]
+drop = ['logicFXList', 'scale']
+
+["gold_large"]
+pickup_model = 'art/pickups/currency/currency_gold_chest.idasset'
+pickup_item = 'gold_large'
+replace = [
+    ['entityDef/target/melee', 'entityDef/pickup/gold/gold_medium'],
+    ['idTarget_Melee', 'idProp'],
+    ['''requireExactSource = "DAMAGESRC_MELEE";
+			takesDamageFromDamageTypes = "DAMAGETYPE_DASH";
+			targetingDecl = "targeting/target_aiproxy";''', '''displayPickupMessage = false;
+			sendNotableItemTelemetryEvent = true;
+			useableComponentDecl = "propItem/propitem/gold/gold_large";
+			difficultyScaleType = "DST_PICKUP";'''],
+    ['''clipModelInfo = {
+				type = "CLIPMODEL_BOX";
+				centerBounds = true;
+				size = {
+					x = 3.600000;
+					y = 2.000000;
+					z = 2.000000;
+				}
+				clipMask = "CONTENTS_SHOTCLIP CONTENTS_PROJECTILE CONTENTS_PLAYER";''', '''clipModelInfo = {
+				clipMask = "";
+			}
+			triggerBodyInfo "idTriggerBodyData" {
+				clipModelInfo = {
+					type = "CLIPMODEL_BOX";
+					centerBounds = true;
+					size = {
+						x = 3.600000;
+						y = 2.000000;
+						z = 2.000000;
+					}
+					clipMask = "CONTENTS_PLAYER";
+				}'''],
+]
+
+["info_logic_gold_large_melee"]
+replace = [
+    ['entityDef/info/logic', 'entityDef/info/null'],
+    ['idLogicEntity', 'idInfo'],
+]
+drop = ['logic']
+
+["func_dynamic_crack_glow"]
+replace = [
+    ['entityDef/func/dynamic', 'entityDef/info/null'],
+    ['idDynamicEntity', 'idInfo'],
+]
+drop = ['renderModelInfo', 'clipModelInfo', 'dormancy']
+
+["func_fx_logic_1"]
+replace = [
+    ['entityDef/func/fx_logic', 'entityDef/info/null'],
+    ['idEntityLogicFX', 'idInfo'],
+]
+drop = ['logicFXList', 'dormancy']
+
+["sound_soundentity_1"]
+replace = [['startWhenSpawned = true;', 'startWhenSpawned = false;']]

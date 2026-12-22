@@ -1,4 +1,6 @@
 import argparse
+import json
+from zlib import crc32
 import re
 import shutil
 import subprocess
@@ -57,27 +59,51 @@ def edit_pickup(entity, component):
     return entity.replace("equipOnPickup = true;", "equipOnPickup = false;")
 
 
-def edit_map(text, groups):
+def pickups(rows):
+    templates = tomllib.loads((CONTENT / "pickups.toml").read_text("utf-8"))
+    for row in rows:
+        if row.get("event") != "EntityOnPickUp" or row["category"] == "Secret Key":
+            continue
+        name = row["entity"]
+        kind = row["category"]
+        if "gold_small_" in name:
+            amount = row["physical"]["Gold"]
+            yield dict(templates["gold_small"], entities=[name], pickup_item=f"gold_{amount}", amount=amount)
+            continue
+        if kind in ("Gold", "Gold Chest"):
+            kind = "gold_large" if row["physical"].get("chests") else "gold_medium"
+        if kind == "gold_large":
+            for key in templates:
+                if key.startswith(("info_", "func_", "sound_")):
+                    yield dict(templates[key], entities=[name.replace("target_melee_gold_large_melee", key)])
+        yield dict(templates["Toy" if kind == "Skin" else kind], entities=[name])
+
+
+def edit_map(text, edits):
     pickup = (CONTENT / "recipes/mapentities/pickup.render").read_text("utf-8")
     pickup = indent(pickup, "\t" * 4)
     targets = {}
-    for group in groups:
-        for name in group.pop("entities"):
+    for change in edits:
+        for name in change.pop("entities"):
             if name in targets:
                 raise ValueError(f"duplicate entity: {name}")
-            targets[name] = group
+            targets[name] = change
 
     seen = set()
+    bars = sum(change.get("amount", 0) for change in targets.values())
+    if bars != text.count('automapPropertiesDecl = "automapProperties/automapproperties/gold_bar";'):
+        raise ValueError("Gold total differs from the original bars")
 
     def apply(match):
         name = match[1]
         if name not in targets:
-            return match[0]
+            return "" if 'automapProperties/automapproperties/gold_bar"' in match[0] else match[0]
         try:
             if name in seen:
                 raise ValueError("ambiguous entity")
             seen.add(name)
             changes = targets[name].copy()
+            changes.pop("amount", None)
             model = changes.pop("pickup_model", None)
             component = changes.pop("pickup_item", "check") if model else None
             entity = edit(match[0], changes)
@@ -88,7 +114,7 @@ def edit_map(text, groups):
         except ValueError as error:
             raise ValueError(f"{name}: {error}") from error
 
-    text = re.sub(r"(?ms)^\tentityDef (\S+) \{.*?^\t\}$", apply, text)
+    text = re.sub(r"(?ms)^entity \d+ \{\n(?:\t(?!entityDef )[^\n]*\n)*\tentityDef (\S+) \{.*?^\t\}\n\}\n", apply, text)
     if missing := targets.keys() - seen:
         raise ValueError(f"missing entities: {', '.join(sorted(missing))}")
     return text
@@ -219,6 +245,9 @@ def edit_graph(text, graph):
             raise ValueError(f"unexpected {key} array")
         if key == "nodes":
             entries = [entry for entry in entries if 'model "idLogicNodeModelComment"' not in entry]
+            for node_id in graph.pop("remove_nodes", []):
+                entry, = (e for e in entries if e.lstrip().startswith(f"id = {node_id};"))
+                entries.remove(entry)
         else:
             for link_id in graph.pop("remove_links", []):
                 matches = [entry for entry in entries if entry.startswith(f"\t\t\t\tid = {link_id};\n")]
@@ -230,23 +259,90 @@ def edit_graph(text, graph):
     return edit(text, graph)
 
 
-def assemble(extract, mod):
+def check_nodes(graph, rows):
+    redirects = {row[5] for row in graph.get("redirect", [])}
+    nodes, links = [], []
+    for i, row in enumerate(rows):
+        if row.get("event") in (None, "giveEssence") or row["category"] == "Secret Key":
+            continue
+        name = row["entity"]
+        y = 9000 + 240 * i
+        pickup = row["event"] == "EntityOnPickUp"
+        model = "EntityOnPickUp" if pickup else "EntityOnActivated"
+        command = crc32(f"ExecuteConsoleCommand tda_check {name}".encode())
+        if command not in redirects:
+            source = crc32(f"{model} {name}".encode())
+            pin = 1 if pickup else 3
+            edge = crc32(f"{source} {pin} {command} 0".encode())
+            nodes.append((source, y, model, name))
+            links.append((edge, source, pin, command, 0))
+        nodes.append((command, y, "ExecuteConsoleCommand", f"tda_check {name}"))
+    graph.update(nodes=nodes, links=links)
+
+
+def assemble(extract, mod, catalog):
     shutil.copytree(CONTENT / "files", mod)
     library = (mod / "logicLibrary/archipelago/receipts.decl").read_text("utf-8")
     events = {name: key for key, name in re.findall(r'id = (\d+);\s+name = "([^"]+)";', library)}
     recipes = CONTENT / "recipes"
     masteries = []
-    for path in sorted(recipes.rglob("*.toml")):
-        target = path.relative_to(recipes).with_suffix("")
+    campaign = next(c for c in catalog["campaigns"] if c["key"] == "campaign/main")
+    maps = {}
+    for chapter in campaign["chapters"]:
+        if chapter["number"] <= campaign["published_through"]:
+            name = chapter["map"].removeprefix("maps/").removesuffix(".map")
+            maps.setdefault(name, []).extend(chapter["locations"])
+    targets = {path.relative_to(recipes).with_suffix(""): tomllib.loads(path.read_text("utf-8"))
+               for path in sorted(recipes.rglob("*.toml"))}
+    leader = Path("logicEntity/archipelago/leader.decl")
+    prototype = targets.pop(leader)
+    resources = assets = ""
+    amounts = set()
+    for name, rows in maps.items():
+        changes = list(pickups(rows))
+        amounts.update(change["amount"] for change in changes if "amount" in change)
+        extra = sorted({"propItem/propitem/archipelago/" + change["pickup_item"]
+                        for change in changes if "pickup_item" in change})
+        for row in rows:
+            if row["category"] != "Essence":
+                continue
+            graph = f"archipelago/leader_{row['id']}"
+            asset = "logicEntity/" + graph
+            extra.append(asset)
+            changes.append(dict(entities=row["templates"], replace=[["logicEntity/game/ai_scripts/leader", asset, 2]]))
+            redirect, = prototype["graph"]["redirect"]
+            nodes = [[redirect[5], 9000, "ExecuteConsoleCommand", "tda_check " + row["entity"]]]
+            targets[Path(asset + ".decl")] = dict(prototype, replace=[["game/ai_scripts/leader", graph, 101]],
+                                                 graph=dict(nodes=nodes, redirect=[redirect]))
+        if not changes:
+            continue
+        target = Path("mapentities") / ("maps@" + name.replace("/", "@") + ".mapentities")
+        targets[target] = {"edits": changes}
+        resources += f'    "{name}" {{\n        pickups\n'
+        if extra:
+            key = name.split("/")[-1]
+            resources += f"        {key}\n"
+            assets += f"    {key} {{\n" + "".join(f'        "{a}"\n' for a in extra) + "    }\n"
+        resources += "    }\n"
+    gold = Path("decls/propitem/propitem/archipelago/gold_small.decl")
+    template = targets.pop(gold)
+    for amount in amounts:
+        count = f"count = {amount};\n\t\t\t\t"
+        targets[gold.with_stem(f"gold_{amount}")] = dict(template, replace=[
+            *template["replace"], ["currencyStat = ", count + "currencyStat = ", 2]])
+    for target, recipe in targets.items():
         try:
-            recipe = tomllib.loads(path.read_text("utf-8"))
+            if recipe.get("graph", {}).pop("checks", False):
+                folder = Path(*target.parts[2:5])
+                rows, = [rows for name, rows in maps.items() if Path(name).parent == folder]
+                check_nodes(recipe["graph"], rows)
             mastery = "mastery" in recipe.get("quest", {})
             source = extract / recipe.pop("source", target)
             if not source.is_file():
                 raise ValueError(f"missing extracted resource: {source}")
             text = source.read_text("utf-8")
-            if "group" in recipe:
-                text = edit_map(text, recipe.pop("group"))
+            if "edits" in recipe:
+                text = edit_map(text, recipe.pop("edits"))
             if "quest" in recipe:
                 text = edit_quest(text, recipe.pop("quest"), events)
             if "graph" in recipe:
@@ -264,14 +360,16 @@ def assemble(extract, mod):
             if mastery:
                 masteries.extend(mastery_variants(mod, target, text))
         except (KeyError, TypeError, ValueError, OSError) as error:
-            raise ValueError(f"{path.relative_to(recipes)}: {error}") from error
+            raise ValueError(f"{target}: {error}") from error
     manifest = mod / "darkagesmod.txt"
     shared = "    shared {\n"
+    text = replace(manifest.read_text("utf-8"), "}\nassets =", resources + "}\nassets =")
+    text = text.removesuffix("}\n") + assets + "}\n"
     assets = "".join(f'        "{name}"\n' for name in masteries)
-    manifest.write_text(replace(manifest.read_text("utf-8"), shared, shared + assets), encoding="utf-8", newline="\n")
+    manifest.write_text(replace(text, shared, shared + assets), encoding="utf-8", newline="\n")
 
 
-def build(extract, packager, output, gamedir=None, logo=None):
+def build(extract, packager, output, catalog, gamedir=None, logo=None):
     if not packager.is_file():
         raise ValueError(f"Atlan Mod Packager not found: {packager}")
     if not packager.with_name("oo2core_9_win64.dll").is_file():
@@ -279,7 +377,7 @@ def build(extract, packager, output, gamedir=None, logo=None):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as temp:
         mod = Path(temp) / MOD
-        assemble(extract, mod)
+        assemble(extract, mod, catalog)
         if logo:
             shutil.copytree(logo / "image", mod / "image", dirs_exist_ok=True)
         archive = mod.with_suffix(".zip")
@@ -314,13 +412,14 @@ def main():
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--extract", type=Path, required=True, help="Atlan Resource Extractor output for your game install")
+    parser.add_argument("--catalog", type=Path, required=True)
     parser.add_argument("--packager", type=Path, required=True,
                         help="Atlan Mod Packager executable")
     parser.add_argument("--gamedir", type=Path, help="Game directory if the Packager is installed elsewhere")
     parser.add_argument("--output", type=Path, default=OUTPUT, help="Destination for the mod folder and ZIP")
     args = parser.parse_args()
     try:
-        build(args.extract.resolve(), args.packager.resolve(), args.output.resolve(), args.gamedir)
+        build(args.extract.resolve(), args.packager.resolve(), args.output.resolve(), json.loads(args.catalog.read_bytes()), args.gamedir)
     except (ValueError, OSError, BadZipFile, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Build failed: {error}\n")
 
