@@ -20,10 +20,10 @@ Use `chapter_pool: [2]` to skip Khalim or `required_chapters: [1]` to include
 it even at count two. **Route Balance** spaces out long and vehicle chapters
 in Random Order when possible.
 
-## Logic Difficulty
+## Intended Logic Difficulty
 
 Choose your difficulty and modifiers in the game. Tutorials stay off during the AP session.
-**Logic Difficulty** guides item placement for Slayer chapter clears and the Hebeth commander.
+**Intended Logic Difficulty** guides item placement for Slayer chapter clears and the Hebeth commander.
 It leaves chapter entry and the pickups you can reach before the fight available.
 
 You start at 23 with the standard shield or 15 with **Split Shield Saw Capabilities** on.
@@ -31,10 +31,10 @@ Each extra weapon class, capacity level or Shield Block adds 4. Other shield
 abilities and extra melee weapons add 2 each. Shield abilities count once
 you have their prerequisites. Two weapons of the same class count once.
 
-- **Standard** expects 15 for Village of Khalim and 19 for Hebeth.
-- **Relaxed** adds 8 to those targets.
-- Both modes add 4 for a chapter outside your starting selection.
-- **Expert** skips the rating check. Barrier Core uses its own vehicle in every mode.
+- **Ultra-Violence** (default) expects 15 for Village of Khalim and 19 for Hebeth.
+- **Hurt Me Plenty** adds 4 to those targets and **Aspiring Slayer** adds 8.
+- These three add 4 more for a chapter outside your starting selection.
+- **Nightmare** skips the rating check. Barrier Core uses its own vehicle in every mode.
 
 With a split shield and a Hebeth start, Shield Block or one capacity upgrade
 gets you to 19. The game lets you try the fight at any rating.
@@ -50,13 +50,13 @@ These send items to the room the first time you get them:
 - Each Sentinel Shrine purchase.
 - Each Weapon Mastery Challenge.
 
-Chapter Select shows checks found and total checks for each chapter, including
-Mission Complete. Shrine purchases and Mastery Challenges count only toward the room total.
+Chapter Select shows checks found and total checks for each chapter. Mission Complete,
+Shrine purchases and Mastery Challenges count only toward the room total.
 
 **Gold Pile Checks** defaults to Grouped. Hebeth has 46 small piles in 10 clusters.
 Each pile clears its own marker. The last one in a cluster sends the check.
 Individual sends a check per pile. Medium piles and chests always have their own checks.
-Hebeth has 31 checks in Grouped and 67 in Individual.
+Hebeth's counter shows 30 checks in Grouped and 66 in Individual.
 
 The automap marks each Archipelago pickup with a `?` until you collect it.
 Regular health, armor and ammo pickups work as usual. The commander in Hebeth sends
@@ -73,14 +73,14 @@ Story keys always work locally.
 
 ## Item feed
 
-The feed appears on the right. Unlocks appear before fillers.
+The feed appears at the top of the screen. Unlocks appear before fillers.
 Consecutive copies of the same filler share one line. You receive every copy. **Waiting for** names the missing item.
 When a weapon activates stored upgrades, its notice shows how many.
 Your own items show **Received** once. **Sent** names the other player
 after the server confirms the check.
 
-The upper left shows your check total and, when active, deaths left before
-the next DeathLink. The counters appear briefly when they change.
+The upper left shows the checks found in your chapter and, when active, deaths left
+before the next DeathLink. The counters hide with the game's HUD.
 
 ## Extra rewards
 
@@ -136,14 +136,15 @@ them at the Sentinel Shrine as usual. A tier with two upgrades is a single purch
 Balanced and Scattered split packs when space permits. Grouped uses larger packs
 to fit the same 5,925 Gold, 33 Rubies and 11 Wraithstones into fewer checks.
 If starting currency leaves more packs than checks, you start with the excess packs.
+**Extra Resources** adds 20% on top of that budget by default. Set it from 0 to 100.
 
 **Useful Shrine Rewards** and **Useful Mastery Rewards** reserve a percentage
-of checks for useful or progression items, rounded up. Turn off **Mastery
+of checks for useful or progression items, rounded up. They default to 75% and 50%. Turn off **Mastery
 Progression** or **Mission Challenge Progression** to keep progression items
 out of those challenges. Mission Challenges start in chapter 4.
 
 At the Shrine, the title names the native upgrade. **AP sends** and **To** show the item and recipient.
-Mastery Challenge details also identify the reward.
+Mastery Challenge details also identify the reward. Viewing a reward creates a hint for it.
 Both options in a tier send the same item. Traps appear as **Mystery Item**.
 
 Your loadout shows the upgrades you own. You can still pay for a tier after
@@ -185,9 +186,9 @@ It stays off in Pandemonium, Ultra-Nightmare and the Atlan.
 - **Soft**: a life sigil saves you from a DeathLink, as it would from any death.
 - **Hardcore**: a DeathLink kills you even with a life sigil.
 
-Type `/deaths_before_sending 3` in the client to send one DeathLink every
-three local deaths. Choose 1–99 (default 1). Omit the number to check your
-setting. Changing it resets the count. Each campaign saves its own progress.
+**Deaths Before Sending** sends one DeathLink every so many local deaths,
+from 1 to 99 (default 1). Type `/deaths_before_sending 3` in the client to change
+it during play. Omit the number to check your setting. Changing it resets the count. Each campaign saves its own progress.
 Incoming DeathLinks skip the count.
 
 ## Items you receive offline

@@ -46,7 +46,7 @@ currencies and DeathLink.
 
 | Option | Default | Summary | Values |
 |---|---|---|---|
-| Logic Difficulty | Standard | Set the equipment expected for Hebeth. | Expert, Standard, Relaxed |
+| Intended Logic Difficulty | Ultra-Violence | Set how much equipment the logic expects. Choose your real difficulty in the game. | Aspiring Slayer; Hurt Me Plenty; Ultra-Violence; Nightmare |
 | Chapter Order | Random Order | Choose how you unlock chapters. | Linear; Chapter Access; Random Order |
 | Chapter Count | All | Choose how many chapters you play, including the goal and a Shrine chapter. | 2–all |
 | Chapter Pool | All | Choose which chapters can be included. The goal is always included. | List of chapters |
@@ -62,8 +62,9 @@ currencies and DeathLink.
 | Add Secret Keys to Pool | Off | Shuffle Secret Keys and turn their pickups into checks. | Off; On |
 | Gold Pile Checks | Grouped | Collect the last small pile in each cluster for one check, or check every pile. | Grouped, Individual |
 | Currency Distribution | Concentrated | Split currency into fewer large packs or more small ones. | Concentrated; Balanced; Scattered |
-| Useful Shrine Rewards | 0 | Reserve a share of Shrine purchases for useful or progression items. | 0–100 |
-| Useful Mastery Rewards | 0 | Reserve a share of Mastery Challenges for useful or progression items. | 0–100 |
+| Extra Resources | 20 | Add extra Gold, Rubies and Wraithstones, as a percentage of all Shrine costs. | 0–100 |
+| Useful Shrine Rewards | 75 | Reserve a share of Shrine purchases for useful or progression items. | 0–100 |
+| Useful Mastery Rewards | 50 | Reserve a share of Mastery Challenges for useful or progression items. | 0–100 |
 | Mastery Requirements | Original | Set how many repetitions a Weapon Mastery Challenge needs. | Original; Half; Quarter |
 | Mastery Progression | On | Allow progression items on Weapon Mastery Challenges. | Off; On |
 | Mission Challenge Progression | On | Allow progression items on Mission Challenges. | Off; On |
@@ -76,9 +77,10 @@ currencies and DeathLink.
 | Trap Weights | Equal | Adjust how often each enabled trap appears. | 0–10000 per trap |
 | DeathLink | Off | Share deaths with other DeathLink players on regular difficulties. | Off, On |
 | DeathLink Mode | Soft | Soft lets a life sigil save you from a DeathLink. Hardcore does not. | Soft; Hardcore |
+| Deaths Before Sending | 1 | Send one DeathLink every this many deaths. | 1–99 |
 | Start Inventory | none | Start with items deducted from the pool. | per-item values |
 
-In the client, `/deaths_before_sending 3` sends one DeathLink every three deaths.
+You can change Deaths Before Sending during play with `/deaths_before_sending 3` in the client.
 
 ## 3. Installation
 
@@ -99,12 +101,13 @@ Each room keeps its own progress, so a new room never touches your other campaig
 
 - Village of Khalim, Hebeth and Barrier Core with every base system: shop purchases
   as checks, currencies as items, split shield abilities, random starting loadout,
-   the three chapter orders, mastery challenges, consumables, traps and DeathLink.
+  the three chapter orders, mastery challenges, consumables, traps and DeathLink.
 - Patches add the remaining chapters, up to Reckoning.
 
 ### 0.2.x — Revelations
 
 - The DLC campaign and the Chain Spear in the base campaign.
+- Chapter Select in your room's order, and Continue for replayed chapters.
 - Soft logic balance ranks each level, so random campaigns are still fair.
 
 ### 0.3.x — Killsanity and Enemizer

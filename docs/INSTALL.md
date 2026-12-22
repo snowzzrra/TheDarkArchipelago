@@ -29,15 +29,16 @@ On Linux, also set the game's Steam launch options to `WINEDLLOVERRIDES="winmm=n
 3. Open **Campaign**. Select the Archipelago slot and choose your difficulty.
    Maykr links the save to your room automatically. Use **Continue** or
    **Chapter Select** on the same slot when you return.
+4. In Random Order, open your next chapter from **Chapter Select** after you finish one.
 
 If you start the game first, connect the client and reopen **Campaign** when
-Maykr confirms the connection. Restart the game to switch rooms.
+Maykr confirms the connection. To switch rooms, connect the client to the other room
+and restart the game.
 Only one client can link to Maykr. Close the other client and reconnect if needed.
 
-Maykr hides regular campaign slots. It uses one dedicated save per Steam account
-and recognizes existing Archipelago saves for their original rooms. If another
-room occupies the dedicated slot, Maykr protects it. Deleting a save in the game
-is permanent. Your Archipelago progress cannot restore the game save.
+Each room has its own save, and **Campaign** shows only the one for the connected room.
+Your regular campaign saves stay hidden while you play and come back when you remove
+the mod. Deleting a save in the game is permanent. Your Archipelago progress cannot restore the game save.
 Back up the save and `%LOCALAPPDATA%\TheDarkArchipelago\campaigns` together.
 If Maykr reports a missing `campaign.json`, restore the matching history before playing.
 
