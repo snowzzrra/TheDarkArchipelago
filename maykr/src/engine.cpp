@@ -701,11 +701,15 @@ int Game::launch_index(Ptr entry) const {
     return -1;
 }
 
-Ptr Game::launch_option(int number) const {
+Ptr Game::launch_entry(int number) const {
     auto options = call<Ptr>(find_decl, launch_type, "campaign/chapter_select_main", 1);
     if (!options || !field(options, 0x80) || number < 1 || number > field<int>(options, 0x88)) return nullptr;
-    auto entry = field(options, 0x80) + (number - 1) * 0x160;
-    if (field<int>(entry, 0x158) != 1 || catalog.chapter(string_at(entry + 0x40), string_at(entry + 0xd8)) != number ||
+    return field(options, 0x80) + (number - 1) * 0x160;
+}
+
+Ptr Game::launch_option(int number) const {
+    auto entry = launch_entry(number);
+    if (!entry || field<int>(entry, 0x158) != 1 || catalog.chapter(string_at(entry + 0x40), string_at(entry + 0xd8)) != number ||
         string_at(entry + 0xd8) != catalog.chapters.at(number).checkpoint) return nullptr;
     return entry;
 }

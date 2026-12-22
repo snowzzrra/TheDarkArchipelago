@@ -59,6 +59,7 @@ public:
     Frame menu_save(int part) const;
     void loaded_part(int number);
     int launch_index(Ptr entry) const;
+    Ptr launch_entry(int number) const;
     Ptr launch_option(int number) const;
     bool occupied(Ptr menu) const;
     void set_tutorials_disabled(bool disabled);
