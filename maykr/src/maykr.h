@@ -1,6 +1,7 @@
 #pragma once
 
 #include <nlohmann/json.hpp>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <deque>
@@ -35,6 +36,7 @@ struct Connection {
     std::string server, slot, password;
     std::string seed;
     int team = -1, player = 0;
+    std::string playtest_token;
 };
 fs::path executable();
 fs::path local_folder();
@@ -289,11 +291,40 @@ private:
     void deliver(const Frame& frame, bool playable, Engine& engine);
 };
 
+inline constexpr const char* playtest_commands[] = {
+    "tda_goto", "tda_give", "tda_missing", "tda_next", "tda_tour", "tda_reset"
+};
+inline constexpr char playtest_only[] = "This command requires a connected playtest.py room.";
+bool is_playtest_command(std::string_view name);
+
+struct Playtest {
+    struct Trip { int chapter; std::string checkpoint; };
+    struct Stop {
+        Id id;
+        std::array<float, 3> point;
+        bool pickup;
+        bool hooked = false;
+        Clock::time_point started{};
+    };
+    std::map<int, std::vector<std::string>> checkpoints;
+    std::map<Id, std::array<float, 3>> points;
+    std::deque<Json> requests;
+    std::optional<Trip> travel;
+    std::deque<Stop> route;
+    bool touring = false;
+    Id last = 0;
+    explicit Playtest(const Catalog& catalog, const Json& maps);
+    void cancel();
+};
+
 struct Runtime {
     explicit Runtime(const fs::path& path) : catalog(path) {}
     Catalog catalog;
     std::mutex mutex;
     std::unique_ptr<Campaign> campaign;
+    std::optional<Playtest> playtest;
+    void playtest_command(const Frame& frame, const std::string& line,
+                          const std::function<void(const std::string&)>& output);
     std::function<void(const Campaign&)> select_save;
     SubmitWrite submit = nullptr;
     using Scouts = std::map<Id, std::string>;

@@ -24,7 +24,7 @@ find_path(WEBSOCKETPP_INCLUDE_DIR websocketpp/client.hpp PATHS ${CMAKE_CURRENT_S
 find_path(ASIO_INCLUDE_DIR asio.hpp REQUIRED)
 find_path(VALIJSON_INCLUDE_DIR valijson/validator.hpp REQUIRED)
 
-set(MAYKR_SOURCES src/config.cpp src/campaign.cpp src/catalog.cpp src/ap_session.cpp)
+set(MAYKR_SOURCES src/config.cpp src/campaign.cpp src/catalog.cpp src/ap_session.cpp src/playtest.cpp)
 if(CMAKE_GENERATOR MATCHES "Ninja")
     # localized MSVC include output can leave Ninja without header dependencies
     set_property(SOURCE ${MAYKR_SOURCES} src/client_link.cpp src/engine.cpp src/hooks.cpp tests/campaign.cpp tools/client.cpp
