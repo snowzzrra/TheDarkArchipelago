@@ -142,7 +142,7 @@ struct SaveSelection {
             warning = backup_message;
             return;
         }
-        if (prefix != "GAME-") std::atomic_ref(current).store(prefix.c_str());
+        std::atomic_ref(current).store(prefix.c_str());
         mounted = true;
         log_line("Steam save list opened with the selected campaign prefix.");
     }
@@ -150,15 +150,14 @@ struct SaveSelection {
     void select(const Campaign& campaign, const SteamFiles& steam) {
         const auto& room = campaign.room;
         const auto account = campaign.directory().parent_path().parent_path();
-        NativeSave target{room.seed, room.team, room.player,
-                          campaign.reserved_save().empty() ? ap_save : campaign.reserved_save(), campaign.uses_game_prefix()};
+        NativeSave target{room.seed, room.team, room.player, ap_save, false};
         const auto path = target.directory(account);
         const auto next = target.prefix(account);
         const auto pending = account / "mount.pending";
         const auto active = account / "mounted.json";
         const auto original = account / ("save-" + component(ap_save) + ".json");
         auto check_boot = [&] {
-            if (!prefix.empty() || (started && !target.legacy)) {
+            if (!prefix.empty() || started) {
                 warning = restart_message;
                 throw std::runtime_error("Steam save list already cached. Restart with the client connected.");
             }
@@ -192,7 +191,6 @@ struct SaveSelection {
         if (!MoveFileExW(pending.c_str(), active.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             throw std::runtime_error("Cannot commit native save selection.");
         prefix = next;
-        if (started) mounted = !std::strcmp(*catalog.prefix, "GAME-");
         ready.notify_all();
         log_line(std::format("Selected {} ({} Steam files).", next + target.slot, files.size()));
     }
