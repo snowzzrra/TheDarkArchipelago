@@ -1,15 +1,14 @@
 """Draft a chapter inventory from an Atlan extraction. No game or server required."""
 
 import argparse
-from collections import Counter, defaultdict
+from collections import defaultdict
 from itertools import groupby
 import json
 from math import dist
 from pathlib import Path
 import re
-import tomllib
 
-from build_content import CONTENT, edit_map
+from build_content import edit_map, pickups
 from playtest import destinations
 
 
@@ -22,7 +21,6 @@ MARKERS = {
 POD_ITEMS = {"Gauntlet": "Power Gauntlet", "Blackjack": "Shredder", "Shield Teeth": "Shield Saw",
              "Railspike Harpoon": "Impaler", "Plasma": "Cycler", "Choke": "Ravager",
              "Grendade Launcher": "Grenade Launcher"}
-MAP_RECIPES = CONTENT / "recipes/mapentities"
 
 
 def read(path):
@@ -81,38 +79,11 @@ def clusters(points, radius):
         yield group
 
 
-def recipes(text, rows):
-    templates = tomllib.loads(read(next(MAP_RECIPES.glob("*@m2_hebeth.mapentities.toml"))))["group"]
-    chest = next(g["entities"][0] for g in templates if g.get("pickup_item") == "gold_large")
-    prefix, suffix = chest.split("target_melee_gold_large_melee")
-    changes = defaultdict(list)
-    for row in rows:
-        if row["category"] == "Gold Chest":
-            for i, group in enumerate(templates):
-                source = group["entities"][0]
-                if source.startswith(prefix) and source.endswith(suffix):
-                    changes[i].append(row["entity"].replace("target_melee_gold_large_melee",
-                                                           source[len(prefix):-len(suffix)]))
-        elif row.get("model"):
-            for i, group in enumerate(templates):
-                if group.get("pickup_model") == row["model"]:
-                    changes[i].append(row["entity"])
-                    break
-    groups = [dict(templates[i], entities=names) for i, names in changes.items()]
-    if groups:
-        edit_map(text, [g.copy() for g in groups])
-    return groups
-
-
-def names(rows, groups, chapter, areas):
-    by_entity = {r["entity"]: r for r in rows}
-    singles = set(by_entity)
-    for group in groups:
-        singles.difference_update(group["members"])
+def names(rows, chapter, areas):
     labels = defaultdict(list)
-    for row in [*groups, *(r for r in rows if r["entity"] in singles)]:
+    for row in rows:
         cp = row["checkpoint"]
-        source = row["members"][0] if "members" in row else row["entity"]
+        source = row["entity"]
         area = areas.get(source) or re.sub(r"^cp_\d+[a-z]*_?", "", cp).replace("_", " ").title() or "Entrance"
         kind = {"Equipment": "Weapon Pod" if "mobile_armament_pod" in source else "Weapon",
                 "Essence": "Demonic Essence"}.get(row["category"], row["category"])
@@ -120,30 +91,18 @@ def names(rows, groups, chapter, areas):
     for label, entries in labels.items():
         for index, row in enumerate(entries, 1):
             row["name"] = label if len(entries) == 1 else f"{label} {index}"
-            for j, member in enumerate(row.get("members", []), 1):
-                by_entity[member]["name"] = f"{row['name']} {j}"
 
 
-def reconcile(chapter, rows, groups):
+def reconcile(chapter, rows):
     locations = {r.get("spawn") or r.get("source") or r["entity"]: r
                  for r in chapter["locations"] if "entity" in r}
     found = {r["entity"]: r for r in rows if r["category"] != "Shrine"}
-    by_id = {v["id"]: k for k, v in locations.items()}
-    expected = {tuple(sorted(by_id[i] for i in g["members"])) for g in chapter.get("gold_groups", [])}
-    proposed = {tuple(sorted(g["members"])) for g in groups}
-    for group in chapter.get("gold_groups", []):
-        members = {by_id[i] for i in group["members"]}
-        for draft in groups:
-            if set(draft["members"]) == members:
-                draft.update(id=group["id"], name=group["name"])
-                draft["members"] = [by_id[i] for i in group["members"]]
     for key in locations.keys() & found.keys():
         found[key].update(id=locations[key]["id"], name=locations[key]["name"])
     return {
         "missing": sorted(locations.keys() - found.keys()), "extra": sorted(found.keys() - locations.keys()),
         "shrines_changed": sorted(set(chapter.get("shrines", [])) ^
                                   {r["entity"] for r in rows if r["category"] == "Shrine"}),
-        "missing_groups": sorted(expected - proposed), "extra_groups": sorted(proposed - expected),
         "differences": [{"entity": k, "field": field, "published": locations[k].get(field),
                          "draft": found[k].get(field)} for k in sorted(locations.keys() & found.keys())
                         for field in ("physical", "reward", "category")
@@ -229,6 +188,7 @@ def inventory(extract, chapters, campaign, radius, areas):
     card = enums(extract, "logicLibrary/interacts/keycards_lib")
     door = enums(extract, "logicLibrary/interacts/door")
     perks = enums(extract, "logicEntity/game/ai_scripts/leader")
+    essences = {i["perks"][0]: i["name"] for i in campaign["items"] if i["action"] == "essence"}
     weapons = {i["key"]: i["name"] for i in campaign["items"] if i["action"] == "weapon"}
 
     def add(name, category, target=rows, **extra):
@@ -299,35 +259,35 @@ def inventory(extract, chapters, campaign, radius, areas):
                     unresolved.append(dict(template=name, spawn=spawn, perk=perk))
                 for manager in managers:
                     add(spawn, "Essence", manager=manager, template=name, perk=perk,
-                        reward=f"Progressive {perk.split('_')[0].title()} Upgrade")
+                        reward=essences[perk.split("_capacity_")[0]])
 
-    changes = {"group": recipes(text, rows), "graphs": {k: v for k, v in graphs.items() if v}}
-    for row in rows:
-        if row.get("event") == "EntityOnPickUp" and row["category"] != "Secret Key":
-            if not any(row["entity"] in g["entities"] for g in changes["group"]):
-                unresolved.append(dict(entity=row["entity"], model=row.get("model")))
+    changes = {"graphs": {k: v for k, v in graphs.items() if v}}
+    edits = []
     for chapter in chapters:
         number = chapter["number"]
         local = [r for r in rows if r["chapter"] == number]
         piles = {r["entity"]: r["position"] for r in local if r.get("physical") == {"Gold": 1}}
-        groups = []
-        for members in clusters(piles, radius):
-            if len(members) > 1:
-                cp = Counter(r["checkpoint"] for r in local if r["entity"] in members).most_common(1)[0][0]
-                groups.append(dict(category="Gold", members=members, checkpoint=cp))
-        names(local, groups, chapter["name"], areas)
+        published = {r.get("entity") for r in chapter["locations"]}
+        for trail in clusters(piles, radius):
+            center = min(trail, key=lambda a: (a not in published, sum(dist(piles[a], piles[b]) for b in trail)))
+            local = [r for r in local if r["entity"] not in trail or r["entity"] == center]
+            next(r for r in local if r["entity"] == center)["physical"]["Gold"] = len(trail)
+        names(local, chapter["name"], areas)
+        edits.extend(pickups(local))
         for row in local:
             if row["category"] == "Gold Chest":
                 row["category"] = "Gold"
             if row["category"] == "Secret Key":
                 row["reward"] = f"Secret Key {chapter['name']}"
         data = dict(chapter=number, map=chapter["map"], **quests(extract, chapter), sources=local,
-                    gold_groups=groups, gates=[g for g in gates if g["chapter"] == number],
+                    gates=[g for g in gates if g["chapter"] == number],
                     checkpoints={k: v for k, v in checkpoints.items() if v["chapter"] == number},
                     excluded_checkpoints=excluded, unresolved=unresolved)
         if number <= campaign["published_through"]:
-            data["comparison"] = reconcile(chapter, local, groups)
+            data["comparison"] = reconcile(chapter, local)
         yield data, changes
+    if edits:
+        edit_map(text, edits)
 
 
 def main():
@@ -336,7 +296,7 @@ def main():
         parser.add_argument("--" + arg, type=Path, required=True)
     parser.add_argument("--chapters", type=int, nargs="+", required=True)
     parser.add_argument("--radius", type=float, default=8)
-    parser.add_argument("--areas", type=Path, help="JSON mapping source entity or first pile to a reviewed area")
+    parser.add_argument("--areas", type=Path, help="JSON mapping source entity to a reviewed area")
     args = parser.parse_args()
     areas = json.loads(read(args.areas)) if args.areas else {}
     campaign = next(c for c in json.loads(read(args.catalog))["campaigns"] if c["key"] == "campaign/main")
