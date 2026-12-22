@@ -126,6 +126,10 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
             campaign->online = campaign->death_armed = false;
             campaign->outgoing = 0;
         }
+        if (playtest) {
+            playtest->cancel();
+            playtest->requests.clear();
+        }
         log("Disconnected. Checks will be saved locally.");
     };
     ap.set_socket_disconnected_handler(disconnected);
@@ -144,6 +148,12 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
     });
     ap.set_slot_connected_handler(guarded([&](const Json& options) {
         Room id{ap.get_seed(), config.slot, ap.get_team_number(), ap.get_player_number(), options};
+        const bool testing = config.playtest_token.size() == 64 && config.server.starts_with("ws://127.0.0.1:") &&
+            config.seed == id.seed && id.seed.starts_with("tda-") && id.team == 0 && id.player == 1 &&
+            options.contains("tda_playtest") && options.at("tda_playtest").is_object() &&
+            options.at("tda_playtest").value("token", "") == config.playtest_token;
+        if (testing) id.options.erase("tda_playtest");
+        else if (!config.playtest_token.empty()) return reject("Playtest server identity changed.");
         if (!config.seed.empty() && (config.team != id.team || config.player != id.player))
             return reject("The game and local client connected to different slots.");
         if (ap.get_game() != game || id.team < 0 || id.player <= 0 ||
@@ -155,7 +165,8 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
         {
             std::scoped_lock guard(mutex);
             if (campaign && campaign->room != id) return reject("Room identity changed. Relaunch the client.");
-            if (catalog.locations(options) != locations) return reject("Room and catalog locations do not match.");
+            if (catalog.locations(id.options) != locations) return reject("Room and catalog locations do not match.");
+            if (testing && !playtest) playtest.emplace(catalog, options.at("tda_playtest").at("maps"));
             if (!campaign) campaign = std::make_unique<Campaign>(catalog, id, account);
             campaign->submit = submit;
             campaign->log = log;
@@ -294,6 +305,7 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 interval = death_interval(campaign->room);
             }
             std::list<Id> pending, hints;
+            Json request;
             bool goal, link, died;
             int difficulty;
             {
@@ -302,6 +314,11 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 if (interval) state.set_death_interval(*interval);
                 state.online = true;
                 if (!state.persisted()) return;
+                if (playtest && !playtest->requests.empty()) {
+                    request = std::move(playtest->requests.front());
+                    playtest->requests.pop_front();
+                    request["token"] = config.playtest_token;
+                }
                 if (hinted && hints_pending) {
                     for (Id id : state.observed_scouts)
                         if (!state.collected(id) && hinted->insert(id).second) hints.push_back(id);
@@ -358,6 +375,8 @@ void Runtime::run(const Connection& config, const fs::path& account, const std::
                 difficulty = state.death_difficulty;
                 died = state.outgoing > 0;
             }
+            if (!request.is_null() && !ap.Bounce(request, {}, {}, {"TDAPlaytest"}))
+                log("Playtest request failed. Check the local server.");
             if (!hints.empty()) {
                 ap.LocationScouts(hints, 2);
                 for (Id id : hints) log("Requested hint for " + std::to_string(id) + ".");

@@ -46,6 +46,7 @@ std::optional<Connection> local_client(const fs::path& root) try {
     request.at("seed").get_to(cfg.seed);
     request.at("team").get_to(cfg.team);
     request.at("player").get_to(cfg.player);
+    if (request.contains("playtest")) request.at("playtest").get_to(cfg.playtest_token);
     if (cfg.seed.empty() || cfg.team < 0 || cfg.player <= 0) return {};
     return cfg;
 } catch (const std::exception&) {
