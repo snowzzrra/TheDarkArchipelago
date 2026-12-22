@@ -19,11 +19,20 @@ constexpr auto material = "art/pickups/archipelago/logo";
 constexpr char model[] = "art/pickups/archipelago/logo.lwo";
 constexpr auto albedo = "art/pickups/archipelago/archipelago_logo_atlas.tga$streamed$mtlkind=albedo";
 constexpr auto bloom = "art/pickups/archipelago/logo_e.tga$bc1srgb$streamed$mtlkind=bloommask";
-constexpr const char* maps[] = {"game/sp/m1_intro/m1_intro", "game/sp/m2_hebeth/m2_hebeth"};
 // Atlan assigns 1234 and 1235 to the two pickup images.
 constexpr uint64_t model_id = 1236;
 
-void check_registration(const fs::path& base) {
+std::vector<std::string> pickup_maps(const fs::path& game) {
+    const auto manifest = read_file(game / "mods/TheDarkArchipelago/darkagesmod.txt");
+    const std::regex pickup(R"map("([^"]+)"\s*\{\s*pickups\b)map");
+    std::vector<std::string> maps;
+    for (std::sregex_iterator it(manifest.begin(), manifest.end(), pickup), end; it != end; ++it)
+        maps.push_back((*it)[1]);
+    require(!maps.empty(), "No pickup maps in darkagesmod.txt");
+    return maps;
+}
+
+void check_registration(const fs::path& base, const std::vector<std::string>& maps) {
     const auto spec = nlohmann::json::parse(read_file(base / "packagemapspec.json"));
     const auto& names = spec.at("maps");
     for (auto name : maps) {
@@ -222,7 +231,7 @@ void verify_model(const fs::path& game, Resources& bank, const Streams& streams,
     require(length == raw, "Invalid Oodle payload");
     for (size_t pos = vertices * 24; pos < raw; pos += 2)
         require(get<uint16_t>(geometry, pos) < vertices, "Invalid vertex index");
-    std::cout << std::format("Verified {} in both maps, {} vertices, {} triangles, stream {:#018x}\n",
+    std::cout << std::format("Verified {} in pickup maps, {} vertices, {} triangles, stream {:#018x}\n",
                              model, vertices, indices / 3, key);
 }
 
@@ -248,7 +257,7 @@ struct Banks {
     void pickup(const fs::path& game, Logo logo) {
         apply_decls(bank, !installed);
         apply_atlas(bank, streams, !installed);
-        for (auto map : maps) {
+        for (const auto& map : pickup_maps(game)) {
             auto file = std::format("generated/buildgame/{}.mapresources", map);
             map_resources(bank.at("file", file).data, !installed);
             const auto& entities = bank.at("mapentities", std::string("maps/") + map);
@@ -330,7 +339,7 @@ void stage(const fs::path& game, const fs::path& marker, const fs::path& output)
         require(fs::is_regular_file(file) && fs::file_size(file), "Atlan did not generate " + hint);
         require(fs::last_write_time(file) >= since, "Atlan did not generate a fresh copy of " + hint);
     }
-    check_registration(base);
+    check_registration(base, pickup_maps(game));
     const auto bytes = read_file(game / "ArchipelagoLogo.lwo");
     const Logo logo(bytes);
     Banks banks(base);
