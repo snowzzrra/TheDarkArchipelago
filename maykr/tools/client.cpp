@@ -99,7 +99,18 @@ int main(int argc, char** argv) try {
         std::string command;
         int value;
         input >> command;
-        if (command == "map" && input >> value && runtime.catalog.chapters.contains(value)) {
+        if (is_playtest_command(command)) {
+            runtime.playtest_command(frame, line, print);
+            if (auto& test = runtime.playtest) {
+                if (test->travel) {
+                    frame.chapter = test->travel->chapter;
+                    print("Simulated chapter only. Checkpoint loading requires the game.");
+                }
+                for (const auto& stop : test->route)
+                    print("Target only: " + runtime.catalog.location_names.at(stop.id) + " " + Json(stop.point).dump());
+                test->cancel();
+            }
+        } else if (command == "map" && input >> value && runtime.catalog.chapters.contains(value)) {
             if (c->accessible(value)) frame.chapter = value;
             else print("Chapter locked.");
         }
