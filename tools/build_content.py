@@ -1,4 +1,5 @@
 import argparse
+from copy import deepcopy
 import json
 from zlib import crc32
 import re
@@ -157,6 +158,8 @@ def edit_quest(text, quest, events):
     ident = quest.pop("id")
     if text.count(f'questId = "{ident}";') != 1:
         raise ValueError(f"missing quest: {ident}")
+    if quest.pop("drop_reward", False):
+        text = replace(text, field(text, "reward", depth=2), "")
     steps = field(text, "questSteps")
     entries = re.findall(r"(?ms)^\t{3}item\[\d+\] = \{\n.*?^\t{3}\}\n", steps)
     for step, event in quest.pop("purchases", {}).items():
@@ -192,7 +195,37 @@ def mastery_variants(mod, source, text):
         yield asset
 
 
+def part_switch(chapters):
+    cases, links, nodes = [], [], []
+    switch = crc32(b"AP checkpoint")
+    loaded = crc32(b"AP map loaded")
+    for chapter in chapters:
+        command = f"tda_part {chapter['number']}"
+        target = crc32(command.encode())
+        nodes.append((target, 9000 + 240 * len(nodes), "ExecuteConsoleCommand", command))
+        for name in chapter["checkpoints"]:
+            pin = crc32(name.encode())
+            cases.append(f"""item[{len(cases)}] = {{
+    id = {pin};
+    value "idLogicVariableModelAtomicString" {{
+        value = "{name}";
+    }}
+}}
+""")
+            links.append((crc32(f"{pin} {target}".encode()), switch, pin, target, 0))
+    if len({link[2] for link in links}) != len(links):
+        raise ValueError("Overlapping chapter checkpoints")
+    links.extend([(loaded + 1, loaded, 0, switch, 1), (loaded + 2, loaded, 2, switch, 2)])
+    body = f'    typeName = "AtomicString";\n    cases = {{\n        num = {len(cases)};\n'
+    body += indent("".join(cases), "        ") + "    }\n"
+    nodes.extend([(loaded, 9000, "MapLoaded_v2", ""), (switch, 9000, "Switch", body)])
+    return dict(nodes=nodes, links=links)
+
+
 def node(node_id, y, model, value):
+    if model in {"MapLoaded_v2", "Switch"}:
+        return f'id = {node_id};\nmodel "idLogicNodeModel{model}" {{\n{value}}}\n'
+
     command = model == "ExecuteConsoleCommand"
     pin = {"EntityOnActivated": 1, "EntityOnPickUp": 2, "ExecuteConsoleCommand": 2}[model]
     return f"""id = {node_id};
@@ -259,11 +292,13 @@ def edit_graph(text, graph):
     return edit(text, graph)
 
 
-def check_nodes(graph, rows):
+def check_nodes(graph, rows, event):
     redirects = {row[5] for row in graph.get("redirect", [])}
     nodes, links = [], []
     for i, row in enumerate(rows):
         if row.get("event") in (None, "giveEssence") or row["category"] == "Secret Key":
+            continue
+        if event is not True and row["event"] != event:
             continue
         name = row["entity"]
         y = 9000 + 240 * i
@@ -288,14 +323,17 @@ def assemble(extract, mod, catalog):
     masteries = []
     campaign = next(c for c in catalog["campaigns"] if c["key"] == "campaign/main")
     maps = {}
+    parts = {}
     for chapter in campaign["chapters"]:
         if chapter["number"] <= campaign["published_through"]:
             name = chapter["map"].removeprefix("maps/").removesuffix(".map")
             maps.setdefault(name, []).extend(chapter["locations"])
+            if "checkpoints" in chapter:
+                parts.setdefault(Path(name).parent, []).append(chapter)
     targets = {path.relative_to(recipes).with_suffix(""): tomllib.loads(path.read_text("utf-8"))
                for path in sorted(recipes.rglob("*.toml"))}
-    leader = Path("logicEntity/archipelago/leader.decl")
-    prototype = targets.pop(leader)
+    instances = {path.stem: targets.pop(path) for path in list(targets)
+                 if path.parent == Path("logicEntity/archipelago")}
     resources = assets = ""
     amounts = set()
     for name, rows in maps.items():
@@ -304,16 +342,23 @@ def assemble(extract, mod, catalog):
         extra = sorted({"propItem/propitem/archipelago/" + change["pickup_item"]
                         for change in changes if "pickup_item" in change})
         for row in rows:
-            if row["category"] != "Essence":
+            if row.get("funds"):
+                target = Path("decls/questdefs") / (row["decl"] + ".decl")
+                targets[target] = dict(quest=dict(id=row["quest"], drop_reward=True))
+            kind = "leader" if row["category"] == "Essence" else row.get("event")
+            if kind not in instances:
                 continue
-            graph = f"archipelago/leader_{row['id']}"
-            asset = "logicEntity/" + graph
+            recipe = deepcopy(instances[kind])
+            original = recipe["source"].removesuffix(".decl")
+            asset = f"logicEntity/archipelago/{kind}_{row['id']}"
             extra.append(asset)
-            changes.append(dict(entities=row["templates"], replace=[["logicEntity/game/ai_scripts/leader", asset, 2]]))
-            redirect, = prototype["graph"]["redirect"]
-            nodes = [[redirect[5], 9000, "ExecuteConsoleCommand", "tda_check " + row["entity"]]]
-            targets[Path(asset + ".decl")] = dict(prototype, replace=[["game/ai_scripts/leader", graph, 101]],
-                                                 graph=dict(nodes=nodes, redirect=[redirect]))
+            entities = row.get("templates", [row.get("source", row["entity"])])
+            changes.append(dict(entities=entities, replace=[[original, asset, recipe.pop("references", 1)]]))
+            graph = recipe["graph"]
+            commands = recipe.pop("commands")
+            graph["nodes"] = [[key, 9000 + i * 240, "ExecuteConsoleCommand", "tda_check " + row["entity"]]
+                              for i, key in enumerate(commands)]
+            targets[Path(asset + ".decl")] = recipe
         if not changes:
             continue
         target = Path("mapentities") / ("maps@" + name.replace("/", "@") + ".mapentities")
@@ -332,15 +377,21 @@ def assemble(extract, mod, catalog):
             *template["replace"], ["currencyStat = ", count + "currencyStat = ", 2]])
     for target, recipe in targets.items():
         try:
-            if recipe.get("graph", {}).pop("checks", False):
+            graph = recipe.get("graph", {})
+            if graph.pop("parts", False):
+                graph.update(part_switch(parts[Path(*target.parts[2:5])]))
+            if event := graph.pop("checks", False):
                 folder = Path(*target.parts[2:5])
                 rows, = [rows for name, rows in maps.items() if Path(name).parent == folder]
-                check_nodes(recipe["graph"], rows)
+                check_nodes(graph, rows, event)
             mastery = "mastery" in recipe.get("quest", {})
             source = extract / recipe.pop("source", target)
             if not source.is_file():
                 raise ValueError(f"missing extracted resource: {source}")
             text = source.read_text("utf-8")
+            if target.parent == Path("logicEntity/archipelago"):
+                original = source.relative_to(extract / "logicEntity").with_suffix("").as_posix()
+                text = text.replace(original, target.relative_to("logicEntity").with_suffix("").as_posix())
             if "edits" in recipe:
                 text = edit_map(text, recipe.pop("edits"))
             if "quest" in recipe:

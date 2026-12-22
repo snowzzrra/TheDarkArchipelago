@@ -1,4 +1,6 @@
 source = 'logicEntity/game/ai_scripts/leader.decl'
+references = 2
+commands = [2964755316]
 
 [graph]
 redirect = [
