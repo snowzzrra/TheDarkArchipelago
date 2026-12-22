@@ -37,6 +37,7 @@ python tools/build_release.py --version 0.1.0 ^
 The script checks that both copies of `catalog.json` match byte for byte. It runs
 `build_logo.py` to generate the v81 model and the two pickup textures, builds the
 mod with those textures and writes the package to `build/release/`.
+`maykr/LICENSES.txt` goes in the ZIP. Update it when a library in Maykr changes.
 
 ```
 DOOM-The-Dark-Ages-Archipelago-<version>.zip
@@ -47,6 +48,7 @@ DOOM-The-Dark-Ages-Archipelago-<version>.zip
   ModLoaderSettings.txt
   winmm.dll
   catalog.json
+  LICENSES.txt
   doom_the_dark_ages.apworld
 ```
 

@@ -12,6 +12,7 @@ import build_logo
 
 WORLD = "doom_the_dark_ages"
 OUTPUT = build_content.ROOT / "build" / "release"
+LICENSES = build_content.ROOT / "maykr" / "LICENSES.txt"
 OBJ = build_content.ROOT.parent / "DoomEternal-AP-Mod/assets/source/archipelago_logo/ArchipelagoLogo_prepared.obj"
 APPLY = r"""@echo off
 setlocal
@@ -67,6 +68,7 @@ def build(version, extract, packager, maykr_build, apworld, output, gamedir=None
     helper = read_required(maykr_build / "StageLogo.exe")
     catalog = read_required(maykr_build / "catalog.json")
     world = read_required(apworld)
+    licenses = read_required(LICENSES)
     check_world(world, catalog, version)
 
     output.mkdir(parents=True, exist_ok=True)
@@ -92,6 +94,7 @@ def build(version, extract, packager, maykr_build, apworld, output, gamedir=None
             package.writestr("ModLoaderSettings.txt", ":NOLAUNCH=1\r\n")
             package.writestr("winmm.dll", dll)
             package.writestr("catalog.json", catalog)
+            package.writestr("LICENSES.txt", licenses)
             package.writestr(f"{WORLD}.apworld", world)
         destination = archive.replace(output / archive.name)
         print(f"Built {destination}")
