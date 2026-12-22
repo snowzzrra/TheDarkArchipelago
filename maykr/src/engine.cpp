@@ -385,6 +385,8 @@ void Game::register_commands(Ptr instance, Command handler) {
         call<void>(method(system, 0x10), system, m);
         for (const char* name : {"tda_check", "tda_mastery", "tda_finish", "tda_exit", "tda_recover"})
             call<void>(method(system, 0x18), system, name, handler, "The Dark Archipelago", nullptr, 2);
+        for (const char* name : playtest_commands)
+            call<void>(method(system, 0x18), system, name, handler, "Archipelago playtest", nullptr, 2);
     }
     call<void>(method(system, 0x10), system, mode);
     log_line("Registered campaign commands in modes 0 and 1.");
@@ -690,6 +692,23 @@ Ptr Game::launch_option(int number) const {
     if (field<int>(entry, 0x158) != 1 || catalog.chapter(string_at(entry + 0x40)) != number ||
         string_at(entry + 0xd8) != catalog.chapters.at(number).checkpoint) return nullptr;
     return entry;
+}
+
+void Game::report(const std::string& message) const {
+    log_line(message);
+    reinterpret_cast<void(*)(const char*, ...)>(console_print)("[Maykr] %s\n", message.c_str());
+}
+
+void Game::travel(const Playtest::Trip& trip) {
+    auto entry = launch_option(trip.chapter);
+    if (!entry || !map || !player || field<unsigned short>(world, 0x15d0))
+        return report("Cannot verify the chapter launch option or current map.");
+    // MapChange reads the map string and checkpoint separately from the launch list.
+    alignas(16) unsigned char request[0x180]{};
+    std::memcpy(request + 0x148, entry + 0x40, 0x30);
+    travel_checkpoint = trip.checkpoint;
+    field<const char*>(request, 0x178) = travel_checkpoint.c_str();
+    if (!call<bool>(map_change, request)) report("Map change refused.");
 }
 
 void Game::start_inventory(Ptr actor, bool restore, Id weapon, void (*original)(Ptr, bool)) const {

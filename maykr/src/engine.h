@@ -34,6 +34,9 @@ public:
     static Ptr last_paragraph(Ptr list);
     void append_scout(Ptr text, const std::string& reward) const;
     void test_command(std::string_view name);
+    void report(const std::string& message) const;
+    void travel(const Playtest::Trip& trip);
+    void visit(Playtest& test, const Campaign& campaign);
     void shop_labels(Runtime::Scouts labels);
     std::atomic_bool hud_active = false;
     void prepare_pickups(const Campaign& campaign);
@@ -99,6 +102,7 @@ private:
     Ptr system = nullptr, world, player = nullptr;
     Ptr physics_origin, entity_origin, can_touch, usable, marker_state;
     Ptr pickup_map = nullptr, pickup_player = nullptr;
+    std::string travel_checkpoint;
     int pickup_chapter = 0;
     Clock::time_point refresh_pickups{};
     std::vector<Pickup> pickups, scanning;
