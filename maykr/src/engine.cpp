@@ -242,7 +242,6 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     auto strings = text.find("strings", "4C 8D 05 ?? ?? ?? ?? 49 8D 43 D8 49 89 43 C0 48 8D 15 ?? ?? ?? ?? 49 89 4B B8 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C7 05 ?? ?? ?? ?? 10 C4 04 00", "idDeclString");
     auto payer = text.find("questPlayer", "48 8B 0F E8 ?? ?? ?? ?? 4C 8B F8 8B F3 41 39 9E A0 00 00 00 7E 50 48 8B FB 49 8B 4D 00");
     auto mode = text.find("difficulty", "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 4C 8B 15 ?? ?? ?? ?? 4C 8D 4C 24 38 44 8B 83 20 01 00 00");
-    in_combat = text.find("playerInCombat", "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 50 48 8B 0D ?? ?? ?? ?? 33 FF 0F 29 74 24 40 0F 29 7C 24 30 48 63 A9 50 BA 2C 00");
     projectile_speed = text.find("projectileSpeed", "48 89 5C 24 08 57 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 0F 57 C9 48 8B FA 48 8B D9 F3 0F 10 40 0C 0F 2F C1 77 66 E8 ?? ?? ?? ?? F3 0F 10 40 38");
     find_status = text.find("findStatus", "48 63 41 28 85 C0 7E 24 48 8B 49 20 4C 8B C8 45 33 C0 48 8B 01 48 85 C0 74 06 48 39 50 68 74 0E");
     auto managed = text.find("spawnHandle", "49 8D 4F 38 48 8B D7 E8 ?? ?? ?? ?? 48 8B CF 41 BC FF FF FF FF E8 ?? ?? ?? ?? 84 C0 74 1D");
@@ -453,14 +452,14 @@ int Game::menu_chapter(Ptr widget, bool details) const {
     if (!value || !field(value)) return 0;
     const auto path = details ? field<const char*>(field(value), 8) : field<const char*>(value);
     if (!path || strnlen_s(path, 512) == 512) return 0;
-    for (const auto& [n, ch] : catalog.chapters) {
-        if (details && ch.map_info == path) return n;
-        if (!details && !ch.checkpoints.empty()) {
-            auto entry = launch_option(n);
-            if (entry && field(value) == field(entry, 0x40)) return n;
-        }
+    if (details) {
+        for (const auto& [n, ch] : catalog.chapters)
+            if (ch.map_info == path) return n;
+        return catalog.chapter(path);
     }
-    return catalog.chapter(path);
+    const auto start = field(model, 0x748);
+    const auto checkpoint = start ? field<const char*>(start) : nullptr;
+    return catalog.chapter(path, checkpoint ? checkpoint : "");
 }
 
 bool Game::shop_view(Ptr widget, size_t offset) const {
@@ -1106,6 +1105,7 @@ Result Game::attempt(const Action& action, const Intent& persist) {
         }
         struct { unsigned char pad[0x20]{}; Ptr decl; } request{{}, effect};
         call<void>(gain_status, &request, player);
+        log_line("Started " + action.key + ".");
         return Result::applied;
     }
     case Action::boost:

@@ -4,19 +4,36 @@ struct EntityHandle {
     Ptr actor = nullptr, links[2]{};
 };
 
-bool arena_combat(Ptr map) {
+struct Fight {
+    bool active = false, boss = false;
+};
+
+// the game's own combat check only covers locked arenas
+Fight nearby_fight(Ptr map, const Position& feet) {
+    Fight fight;
     const auto entries = field(map, 0x2cba48);
     const int count = field<int>(map, 0x2cba50);
-    if (!entries || count <= 0 || count > 1024) return false;
-    bool active = false;
+    if (!entries || count <= 0 || count > 1024) return fight;
     for (int i = 0; i < count; ++i) {
         const auto encounter = field(entries, i * sizeof(EntityHandle) + 8);
         if (!encounter || field(encounter) != module_base() + 0x361d9c0) continue;
-        const int scale = field<int>(encounter, 0x610);
-        if (scale >= 11 && scale <= 17) return false;
-        if (!field<int>(encounter, 0x91c) && field<int>(encounter, 0xa08) > 0) active = true;
+        const int state = field<int>(encounter, 0x5a8), scale = field<int>(encounter, 0x610);
+        if (state <= 0 || state == 4 || state == 7) continue;
+        fight.boss |= scale >= 11 && scale <= 17;
+        if (field<int>(encounter, 0x91c)) continue;
+        fight.active |= field<int>(encounter, 0x918) != 0;
+        const auto demons = field(encounter, 0xa00);
+        const int alive = field<int>(encounter, 0xa08);
+        if (!demons || alive > 1024) continue;
+        for (int j = 0; j < alive && !fight.active; ++j) {
+            const auto demon = field(demons, j * 0x150 + 0x18);
+            if (!demon) continue;
+            Position pos{};
+            call<Position*>(method(demon, 0x288), demon, &pos);
+            fight.active = std::hypot(pos.x - feet.x, pos.y - feet.y, pos.z - feet.z) < 30.f;
+        }
     }
-    return active;
+    return fight;
 }
 
 bool stable_ground(Ptr player) {
@@ -38,19 +55,21 @@ void Game::combat_frame(Frame& state, bool safety) {
         effects_player = player;
         effects_map = map;
         rust = jam = nullptr;
-        tempo_end = next_spawn = stable_since = {};
+        tempo_end = next_spawn = stable_since = fight_end = {};
         formation.reset();
         trail.clear();
     }
     state.on_foot = state.player && catalog.chapters.at(state.chapter).slayer &&
         slayer_actor(player, entity_origin);
     const bool slayer = state.playing && state.on_foot;
-    state.combat = slayer && call<bool>(in_combat, map + 0x255bc8);
     Position feet{}, view{};
-    if (slayer && player_body(player, entity_origin, feet, view) && stable_ground(player)) {
+    const bool body = slayer && player_body(player, entity_origin, feet, view);
+    const auto fight = body ? nearby_fight(map, feet) : Fight{};
+    if (fight.active) fight_end = now + std::chrono::seconds(5);
+    state.combat = body && now < fight_end;
+    if (body && stable_ground(player)) {
         if (stable_since == Clock::time_point{}) stable_since = now;
-        state.safe_combat = state.combat && now - stable_since >= std::chrono::milliseconds(500) &&
-            arena_combat(map);
+        state.safe_combat = fight.active && !fight.boss && now - stable_since >= std::chrono::milliseconds(500);
         if (trail.empty() || std::hypot(feet.x - trail.back().x, feet.y - trail.back().y) > .5f)
             trail.push_back({feet.x, feet.y, feet.z});
         if (trail.size() > 48) trail.pop_front();
@@ -134,9 +153,8 @@ Result Game::spawn_reward(const Action& action, const Intent& persist) {
     if (!decl || !field(decl, 0x108)) return Result::retry;
     if (action.kind == Action::boost) {
         if (!persist()) return Result::saving;
-        const auto prop = spawn(decl, {feet.x, feet.y, feet.z + .5f});
-        if (!prop) return Result::retry;
-        if (field(prop) == module_base() + 0x36bd3b8) call<bool>(pickup, prop, player, true);
+        // the game creates props later, so there is no actor to check here
+        spawn(decl, {feet.x, feet.y, feet.z + .5f});
         return Result::applied;
     }
     if (Clock::now() < next_spawn) return Result::retry;

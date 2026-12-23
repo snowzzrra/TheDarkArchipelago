@@ -135,11 +135,11 @@ private:
     Ptr stat_id, balance, credit, quest_system, unlock, life_item, add_life, difficulty;
     Ptr slot_stats, stat_record, notarget, ai_event, post_event;
     Ptr entity_type, spawn_entity, status_type, gain_status, find_status, set_entity;
-    Ptr in_combat, speed_settings, projectile_type, empty_string;
+    Ptr speed_settings, projectile_type, empty_string;
     Ptr effects_player = nullptr, effects_map = nullptr;
     Ptr jam = nullptr, rust = nullptr;
     int64_t last_parry = 0;
-    Clock::time_point stable_since{}, tempo_end{};
+    Clock::time_point stable_since{}, tempo_end{}, fight_end{};
     void update_debuffs(bool cancel);
     Result launch_surge(const std::string& key, const Intent& persist);
     Result spawn_reward(const Action& action, const Intent& persist);
