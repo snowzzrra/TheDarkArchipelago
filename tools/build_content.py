@@ -212,7 +212,8 @@ def part_switch(chapters):
     }}
 }}
 """)
-            links.append((crc32(f"{pin} {target}".encode()), switch, pin, target, 0))
+            # each case leaves the switch through pin id * 4 + 3
+            links.append((crc32(f"{pin} {target}".encode()), switch, (pin * 4 + 3) & 0xffffffff, target, 0))
     if len({link[2] for link in links}) != len(links):
         raise ValueError("Overlapping chapter checkpoints")
     links.extend([(loaded + 1, loaded, 0, switch, 1), (loaded + 2, loaded, 2, switch, 2)])
