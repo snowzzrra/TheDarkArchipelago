@@ -1,0 +1,5 @@
+source = 'logicEntity/maps/prefabs/gameplay/progression/shield_rune_final/______logic_console______.decl'
+commands = [3369900009]
+
+[graph]
+remove_nodes = [3369900009]
