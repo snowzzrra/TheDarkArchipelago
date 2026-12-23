@@ -1,0 +1,9 @@
+source = 'logicEntity/maps/prefabs/gameplay/hellfighter_strafer/logic_hellfighter_strafer.decl'
+commands = [895749388]
+
+[graph]
+remove_links = [4188276979]
+links = [
+    [4188276979, 2334275820, 2, 895749388, 0],
+    [929481652, 895749388, 1, 915992916, 0],
+]
