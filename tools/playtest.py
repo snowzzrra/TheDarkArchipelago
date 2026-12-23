@@ -44,7 +44,7 @@ def destinations(extract, chapters):
             names = allowed
         names.remove(start)
         targets = {loc.get("spawn") or loc.get("source") or loc["entity"]: loc["id"]
-                   for loc in chapter["locations"] if "entity" in loc}
+                   for loc in chapter["locations"] if "entity" in loc and loc["category"] != "Hell Fighter"}
         points = {}
         for match in re.finditer(r"^\tentityDef (\S+) \{", text, re.M):
             if match[1] not in targets:
