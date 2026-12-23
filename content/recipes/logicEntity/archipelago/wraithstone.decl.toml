@@ -1,0 +1,28 @@
+source = 'logicEntity/maps/prefabs/gameplay/progression/ruby_large/______logic_console______.decl'
+commands = [3520266166]
+replace = [
+    ['''					currencyToModify = {
+						num = 2;
+						item[0] = {
+							currencyStat = "STAT_PLAYER_CURRENCY_WEAPON_MASTERY";
+							adjustAmount = 1;
+						}
+						item[1] = {
+							currencyStat = "STAT_PLAYER_CURRENCY_WEAPON_MASTERY_ACQUIRED";
+							adjustAmount = 1;
+						}
+					}
+''', '''					currencyToModify = {
+						num = 1;
+						item[0] = {
+							currencyStat = "STAT_PLAYER_CURRENCY_WEAPON_MASTERY_ACQUIRED";
+							adjustAmount = 1;
+						}
+					}
+'''],
+]
+
+[graph]
+remove_nodes = [3520266166]
+remove_links = [2674176219]
+links = [[2674176219, 3520266166, 1, 3409028599, 0]]
