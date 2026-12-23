@@ -299,6 +299,7 @@ inline constexpr const char* playtest_commands[] = {
 inline constexpr std::array<const char*, 0> playtest_commands{};
 #endif
 inline constexpr char playtest_only[] = "This command requires a connected playtest.py room.";
+inline constexpr char playtest_enter[] = "Load a chapter of the playtest campaign first.";
 bool is_playtest_command(std::string_view name);
 
 struct Playtest {

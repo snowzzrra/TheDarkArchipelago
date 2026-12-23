@@ -310,7 +310,7 @@ struct Bridge {
         std::scoped_lock guard(mutex);
         const bool valid = frame.chapter && !frame.save.empty() && (!source || source == map);
         if (is_playtest_command(command)) {
-            if (!valid || !playing_ap) return engine.report(playtest_only);
+            if (!valid || !playing_ap) return engine.report(playtest_enter);
         } else log_line(std::format("Received via {}: {} (chapter {}, save {}, {}).", via, command,
                                     frame.chapter, frame.save, valid ? "queued" : "wrong map or save"));
         if (!valid) return;
@@ -383,7 +383,7 @@ struct Bridge {
         for (const auto& event : batch) {
             if (is_playtest_command(event.command)) {
                 if (changed || !playing_ap || current.save != event.origin.save || current.chapter != event.origin.chapter ||
-                    current.player != event.origin.player) engine.report(playtest_only);
+                    current.player != event.origin.player) engine.report(playtest_enter);
                 else runtime.playtest_command(current, event.command, [&](const auto& line) { engine.report(line); });
                 continue;
             }

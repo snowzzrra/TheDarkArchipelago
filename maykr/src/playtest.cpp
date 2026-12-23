@@ -45,7 +45,7 @@ void Runtime::playtest_command(const Frame& frame, const std::string& line,
     auto& test = *playtest;
     auto& c = *campaign;
     if (!c.selected(frame.save) || c.progress.save != frame.save || !c.accessible(frame.chapter))
-        return output("Enter the playtest campaign first.");
+        return output(playtest_enter);
 
     std::istringstream args(line);
     std::string command, argument, extra;
