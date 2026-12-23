@@ -181,6 +181,7 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     chapter_button = text.find("chapterButton", "4C 8B DC 55 56 49 8D AB 88 FB FF FF 48 81 EC 68 05 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 20 04 00 00");
     end_button = text.find("endButton", "40 53 55 56 57 41 55 41 57 48 81 EC 28 03 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 10 03 00 00 8B BC 24 80 03 00 00");
     map_change = text.find("mapChange", "40 55 56 57 48 8D AC 24 70 EA FF FF B8 90 16 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05");
+    map_refused = text.find("mapRefused", "48 89 5C 24 08 55 56 57 48 8B EC 48 83 EC 40 48 8B F9 48 8B F2 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 56 08 48 8D 4D 38 48 8B D8 E8");
     auto replay_match = text.find("replay", "E8 ?? ?? ?? ?? 48 85 C0 75 28 4D 85 F6 0F 84 ?? ?? ?? ?? 4D 8B 86 D8 00 00 00 48 8B CB 48 8B 97 48 01 00 00 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 80 78 38 01");
     auto tutorials_match = text.find("tutorials", "48 8B 05 ?? ?? ?? ?? 48 8B F9 83 78 08 00 75 16 48 8B 41 08 48 85 C0 74 0D 80 B8 40 01 00 00 00");
     inventory = text.find("inventory", "40 53 57 41 55 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 80 00 00 00 48 8B 01 0F B6 FA 88 54 24 51");
@@ -718,14 +719,14 @@ void Game::report(const std::string& message) const {
     reinterpret_cast<void(*)(const char*, ...)>(console_print)("[Maykr] %s\n", message.c_str());
 }
 
-void Game::travel(const Playtest::Trip& trip) {
-    auto entry = launch_option(trip.chapter);
+void Game::travel(int chapter, const std::string& checkpoint) {
+    auto entry = launch_option(chapter);
     if (!entry || !map || !player || field<unsigned short>(world, 0x15d0))
         return report("Cannot verify the chapter launch option or current map.");
     // MapChange reads the map string and checkpoint separately from the launch list.
     alignas(16) unsigned char request[0x180]{};
     std::memcpy(request + 0x148, entry + 0x40, 0x30);
-    travel_checkpoint = trip.checkpoint;
+    travel_checkpoint = checkpoint;
     field<const char*>(request, 0x178) = travel_checkpoint.c_str();
     if (!call<bool>(map_change, request)) report("Map change refused.");
 }

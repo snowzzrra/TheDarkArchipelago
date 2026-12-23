@@ -35,7 +35,7 @@ public:
     void append_scout(Ptr text, const std::string& reward) const;
     void test_command(std::string_view name);
     void report(const std::string& message) const;
-    void travel(const Playtest::Trip& trip);
+    void travel(int chapter, const std::string& checkpoint);
     void visit(Playtest& test, const Campaign& campaign);
     void shop_labels(Runtime::Scouts labels);
     std::atomic_bool hud_active = false;
@@ -49,7 +49,7 @@ public:
     void set_sigil_limit(int limit);
     Ptr overlay, overlay_return;
     Ptr new_game, new_game_return, resume, chapter_button, end_button, map_change, lookup;
-    Ptr continue_slot, can_continue, continue_check, slot_check;
+    Ptr continue_slot, can_continue, continue_check, slot_check, map_refused;
     Ptr campaign_slots;
     void list_campaign(Ptr screen, const std::string& save, void (*populate)(Ptr));
     std::optional<bool> save_exists(const std::string& save) const;
