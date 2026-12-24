@@ -36,6 +36,7 @@ public:
     void test_command(std::string_view name);
     void report(const std::string& message) const;
     void travel(int chapter, const std::string& checkpoint);
+    void free_player() const;
     void visit(Playtest& test, const Campaign& campaign);
     void shop_labels(Runtime::Scouts labels);
     std::atomic_bool hud_active = false;
@@ -49,7 +50,7 @@ public:
     void set_sigil_limit(int limit);
     Ptr overlay, overlay_return;
     Ptr new_game, new_game_return, resume, chapter_button, end_button, map_change, lookup;
-    Ptr continue_slot, can_continue, continue_check, slot_check, map_refused;
+    Ptr continue_slot, can_continue, continue_check, slot_check, map_failed;
     Ptr campaign_slots;
     void list_campaign(Ptr screen, const std::string& save, void (*populate)(Ptr));
     std::optional<bool> save_exists(const std::string& save) const;
@@ -119,7 +120,7 @@ private:
     std::atomic<Ptr> remote_death = nullptr;
     std::atomic<uint64_t> deadline = 0;
     Ptr quest_list() const;
-    Ptr commands, dispatch, user_system, local_user, active_slot, save_system, noclip, intern;
+    Ptr commands, dispatch, user_system, local_user, active_slot, save_system, noclip, clear_inhibits, intern;
     Ptr save_list, save_map;
     Ptr selected_slot(uint32_t& user) const;
     Ptr menu_system, get_campaign_menu, details, launch_type, inventory_type, tutorials;

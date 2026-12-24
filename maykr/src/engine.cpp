@@ -181,7 +181,7 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     chapter_button = text.find("chapterButton", "4C 8B DC 55 56 49 8D AB 88 FB FF FF 48 81 EC 68 05 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 20 04 00 00");
     end_button = text.find("endButton", "40 53 55 56 57 41 55 41 57 48 81 EC 28 03 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 10 03 00 00 8B BC 24 80 03 00 00");
     map_change = text.find("mapChange", "40 55 56 57 48 8D AC 24 70 EA FF FF B8 90 16 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05");
-    map_refused = text.find("mapRefused", "48 89 5C 24 08 55 56 57 48 8B EC 48 83 EC 40 48 8B F9 48 8B F2 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 56 08 48 8D 4D 38 48 8B D8 E8");
+    map_failed = text.find("mapFailed", "40 53 48 83 EC 50 48 8B D9 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 83 78 08 00 0F 84 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 45 33 C9 48 89 6C 24 60 BD 01 00 00 00");
     auto replay_match = text.find("replay", "E8 ?? ?? ?? ?? 48 85 C0 75 28 4D 85 F6 0F 84 ?? ?? ?? ?? 4D 8B 86 D8 00 00 00 48 8B CB 48 8B 97 48 01 00 00 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 80 78 38 01");
     auto tutorials_match = text.find("tutorials", "48 8B 05 ?? ?? ?? ?? 48 8B F9 83 78 08 00 75 16 48 8B 41 08 48 85 C0 74 0D 80 B8 40 01 00 00 00");
     inventory = text.find("inventory", "40 53 57 41 55 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 80 00 00 00 48 8B 01 0F B6 FA 88 54 24 51");
@@ -193,6 +193,8 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     paragraphs = text.find("paragraphs", "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 48 8B 15 ?? ?? ?? ?? 48 8D 4C 24 40 48 8B 12 E8 ?? ?? ?? ?? 4C 8B C3 48 8D 54 24 40");
     localized = text.find("localized", "40 53 55 56 57 48 81 EC 88 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 8B F1 49 63 E9 48 8B 0D ?? ?? ?? ?? 49 8B D8 48 8B FA 83 79 08 00 74 1E 48 8D 15 ?? ?? ?? ?? 48 8D 4C 24 20 E8 ?? ?? ?? ??");
     noclip = text.find("noclip", "48 89 5C 24 08 57 48 83 EC 20 48 8B 02 48 8B CA 48 8B DA FF 90 90 03 00 00 48 8B C8 E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 ?? 80 B8 C8 08 00 00 00");
+    if constexpr (MAYKR_PLAYTEST)
+        clear_inhibits = text.find("clearInhibits", "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 B2 01 48 8B F9 E8 ?? ?? ?? ?? 33 ED BB 01 00 00 00 84 C0 0F B6 D3 48 8B CF 0F 45 EB E8 ?? ?? ?? ?? 4C 63 47 50");
     logic = text.find("logic", "40 57 B8 40 40 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 40 00 00 48 8B 05 ?? ?? ?? ?? 49 8B F8 83 78 08 00 0F 84 ?? ?? ?? ??");
     auto pin_index_match = text.find("pin", "49 8B 08 48 89 9C 24 50 40 00 00 E8 ?? ?? ?? ?? 0F B7 57 0C 41 B8 02 00 00 00 48 8B C8 48 8B D8 E8 ?? ?? ?? ?? 0F B7 C8 48 8D 14 89");
     auto pin_value_match = text.find("pinValue", "48 8B 0F 48 8D 53 0C E8 ?? ?? ?? ?? 83 78 08 00 74 ?? 48 8B 0D ?? ?? ?? ?? 4C 8B 00 48 8B 11 48 8D 4C 24 20 48 8B 5A 48");
@@ -729,6 +731,15 @@ void Game::travel(int chapter, const std::string& checkpoint) {
     travel_checkpoint = checkpoint;
     field<const char*>(request, 0x178) = travel_checkpoint.c_str();
     if (!call<bool>(map_change, request)) report("Map change refused.");
+}
+
+void Game::free_player() const {
+    const auto holds = field(player, 0x18cc0);
+    const int count = field<int>(player, 0x18cc8);
+    for (int i = 0; holds && i < count && i < 64; ++i)
+        log_line(std::format("Player was held by {} (0x{:X}).", string_at(holds + i * 0x40),
+                             field<uint64_t>(holds, i * 0x40 + 0x38)));
+    if (count) call<void>(clear_inhibits, player + 0x18c78);
 }
 
 void Game::start_inventory(Ptr actor, bool restore, Id weapon, void (*original)(Ptr, bool)) const {

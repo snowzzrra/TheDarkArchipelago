@@ -165,7 +165,7 @@ struct Bridge {
     void (*chapter_details)(Ptr);
     EndButton end_button;
     MapChange map_change;
-    Node map_refused;
+    void (*map_failed)(Ptr);
     Lookup lookup;
     Inventory inventory;
     std::atomic_flag pumping{};
@@ -178,29 +178,28 @@ struct Bridge {
     std::set<std::string> test_commands;
     bool playtest_changed = false;
     std::optional<ResumeRequest> pending_resume;
-    int replaying = 0, detour = 0;
+    int detour = 0;
     Clock::time_point landed{};
 
     void cancel_resume() {
         std::scoped_lock guard(mutex);
         pending_resume.reset();
-        replaying = detour = 0;
+        detour = 0;
     }
 
-    // Continue still works when the game refuses a chapter picked in the menu
-    bool reopen_replay() {
+    // replay fails on a map this save never opened, so continue first and travel from there
+    bool open_from_continue(int chapter) {
         const auto menu = engine.campaign_menu();
         const auto slot = menu_save();
-        {
-            std::scoped_lock guard(runtime.mutex);
-            auto c = selected(slot.save);
-            if (!menu || !c || !c->accessible(slot.chapter)) return false;
-        }
+        const auto& chapters = runtime.catalog.chapters;
+        const auto saved = chapters.find(slot.chapter);
+        if (!menu || !can_continue(menu) || saved == chapters.end() || saved->second.map == chapters.at(chapter).map)
+            return false;
         std::scoped_lock guard(mutex);
-        if (!replaying || frame.chapter) return false;
-        detour = std::exchange(replaying, 0);
-        pending_resume = ResumeRequest{slot, menu, Clock::now() + 1s};
-        log_line(std::format("Opening chapter {} through Continue.", detour));
+        if (frame.chapter) return false;
+        detour = chapter;
+        pending_resume = ResumeRequest{slot, menu, Clock::now()};
+        log_line(std::format("Opening chapter {} through Continue (chapter {}).", chapter, slot.chapter));
         return true;
     }
 
@@ -247,11 +246,13 @@ struct Bridge {
 
     void submit_resume(Clock::time_point now) {
         ResumeRequest request;
+        bool passing = false;
         {
             std::scoped_lock guard(mutex);
             if (!pending_resume || now - pending_resume->created < 120ms) return;
             request = std::move(*pending_resume);
             pending_resume.reset();
+            passing = detour != 0;
             if (frame.chapter || now - request.created > 1s || runtime.stopped) {
                 detour = 0;
                 log_line("Continue canceled after menu transition or timeout.");
@@ -266,7 +267,7 @@ struct Bridge {
             log_line("Continue canceled after selection changed.");
             return;
         }
-        if (access("Resume", slot.save, slot.chapter).open) return resume_campaign(menu);
+        if (passing || access("Resume", slot.save, slot.chapter).open) return resume_campaign(menu);
         cancel_resume();
     }
 
@@ -352,15 +353,16 @@ struct Bridge {
             engine.shop_labels({});
         if (!current.playing || !current.hud_visible || current.chapter != frame.chapter || current.save != frame.save)
             engine.hud_active = false;
+        int destination = 0;
         {
             std::scoped_lock guard(mutex);
+            destination = detour;
             if (current.save != frame.save) engine.clear_notification();
             if (map != engine.map || current.save != frame.save) {
                 test_commands.clear();
                 environment_only = nullptr;
             }
             map = engine.map;
-            if (current.chapter) replaying = 0;
             if (!current.player || current.player != frame.player) landed = Clock::now();
             if (current.chapter && (current.chapter != frame.chapter || current.save != frame.save))
                 log_line(std::format("Campaign map entered (save {}, chapter {}).", current.save, current.chapter));
@@ -391,7 +393,7 @@ struct Bridge {
             engine.notify("Archipelago connected. Open Campaign to see your save.");
         }
         playing_ap = current.chapter && selected(current.save);
-        if (playing_ap && !c->accessible(current.chapter)) {
+        if (playing_ap && !destination && !c->accessible(current.chapter)) {
             playing_ap = false;
             guard.unlock();
             engine.exit_level();
@@ -400,13 +402,16 @@ struct Bridge {
         if (playing_ap) engine.combat_frame(current, c->room.options.at("trap_safety").get<bool>());
         // flying the dragon never counts as playing
         const bool in_control = current.player && (current.playing || !current.on_foot);
-        if (playing_ap && in_control && Clock::now() - landed > 2s) {
-            std::unique_lock lock(mutex);
-            if (const int chapter = std::exchange(detour, 0)) {
-                lock.unlock();
-                guard.unlock();
-                return engine.travel(chapter, runtime.catalog.chapters.at(chapter).checkpoint);
-            }
+        const bool settled = playing_ap && in_control && Clock::now() - landed > 2s;
+        if (settled && destination) {
+            guard.unlock();
+            cancel_resume();
+            return engine.travel(destination, runtime.catalog.chapters.at(destination).checkpoint);
+        }
+        // the game does this itself when a chapter starts on the map you are already in
+        if (test && settled && current.playing && test->departed && *test->departed < landed) {
+            test->departed.reset();
+            engine.free_player();
         }
         engine.set_sigil_limit(playing_ap ? c->room.options.at("max_life_sigils").get<int>() : 0);
         engine.set_tutorials_disabled(disable_tutorials());
@@ -481,6 +486,9 @@ struct Bridge {
         if (test && in_control && test->travel) {
             auto trip = std::move(*test->travel);
             test->cancel();
+            test->departed.reset();
+            const auto& chapters = runtime.catalog.chapters;
+            if (chapters.at(current.chapter).map == chapters.at(trip.chapter).map) test->departed = Clock::now();
             guard.unlock();
             return engine.travel(trip.chapter, trip.checkpoint);
         }
@@ -687,9 +695,7 @@ Ptr lookup(Ptr data, const char* map, const char* checkpoint) {
         if (!b.access("Replay", save, chapter).open) return reinterpret_cast<Ptr>(&denied);
         b.engine.clear_notification();
         b.engine.set_tutorials_disabled(true);
-        std::scoped_lock guard(b.mutex);
-        b.replaying = chapter;
-        return reinterpret_cast<Ptr>(&allowed);
+        return reinterpret_cast<Ptr>(b.open_from_continue(chapter) ? &denied : &allowed);
     } catch (...) {
         b.blocked("Replay", {}, 0, "Could not verify the selected chapter.");
         return reinterpret_cast<Ptr>(&denied);
@@ -733,15 +739,12 @@ bool map_change(Ptr command) {
     return b.map_change(command);
 }
 
-void map_refused(Ptr dialogs, Ptr error, Ptr owner) {
+void map_failed(Ptr game) {
     auto& b = *bridge;
-    try {
-        const auto reason = *reinterpret_cast<const char**>(error + 8);
-        log_line(std::format("The game refused to open the map: {}.", reason ? reason : "no reason"));
-        if (b.reopen_replay()) return;
-        b.cancel_resume();
-    } catch (...) { log_line("Cannot reopen the selected chapter."); }
-    b.map_refused(dialogs, error, owner);
+    b.cancel_resume();
+    const auto reason = *reinterpret_cast<const char**>(game + 0xd3b0);
+    log_line(std::format("The game could not open the map: {}", reason && *reason ? reason : "no reason given."));
+    b.map_failed(game);
 }
 
 void inventory(Ptr actor, bool restore) {
@@ -1214,7 +1217,7 @@ void install(Bridge& b) {
     hook("replay", b.engine.lookup, lookup, b.lookup);
     hook("endButton", b.engine.end_button, end_button, b.end_button);
     hook("mapChange", b.engine.map_change, map_change, b.map_change);
-    hook("mapRefused", b.engine.map_refused, map_refused, b.map_refused);
+    hook("mapFailed", b.engine.map_failed, map_failed, b.map_failed);
     hook("inventory", b.engine.inventory, inventory, b.inventory);
     const auto result = MH_ApplyQueued();
     if (result != MH_OK) {
