@@ -8,8 +8,8 @@
 ## 1. What gets randomized
 
 Play DOOM: The Dark Ages in an [Archipelago](https://archipelago.gg/) multiworld.
-Gold, life sigils, secrets, Sentinel Shrine purchases and
-mastery challenges give items to players across the room. Their discoveries can
+Gold, life sigils, secrets, Sentinel Shrine purchases, mission
+challenges and mastery challenges give items to players across the room. Their discoveries can
 send weapons, shield abilities, upgrades and currency back to you. You can also
 generate a solo room.
 
@@ -48,7 +48,7 @@ currencies and DeathLink.
 |---|---|---|---|
 | Intended Logic Difficulty | Ultra-Violence | Set how much equipment the logic expects. Choose your real difficulty in the game. | Aspiring Slayer; Hurt Me Plenty; Ultra-Violence; Nightmare |
 | Chapter Order | Random Order | Choose how you unlock chapters. | Linear; Chapter Access; Random Order |
-| Chapter Count | All | Choose how many chapters you play, including the goal and a Shrine chapter. | 2–all |
+| Chapter Count | All | Choose how many chapters you play, including the goal and a Shrine chapter. | 6–11 |
 | Chapter Pool | All | Choose which chapters can be included. The goal is always included. | List of chapters |
 | Required Chapters | None | Always include these chapters, even if that raises Chapter Count. | List of chapters |
 | Route Balance | Off | In Random Order, space out vehicle and long chapters. | Off; On |
@@ -60,7 +60,6 @@ currencies and DeathLink.
 | Split Shield Saw Capabilities | Off | Shuffle Shield Block, Shield Parry and Shield Throw Damage as separate items. | Off; On |
 | Early Shield Block | Off | With split shield abilities, favor Shield Block in early checks. | Off; On |
 | Add Secret Keys to Pool | Off | Shuffle Secret Keys and turn their pickups into checks. | Off; On |
-| Gold Pile Checks | Grouped | Collect the last small pile in each cluster for one check, or check every pile. | Grouped, Individual |
 | Currency Distribution | Concentrated | Split currency into fewer large packs or more small ones. | Concentrated; Balanced; Scattered |
 | Extra Resources | 20 | Add extra Gold, Rubies and Wraithstones, as a percentage of all Shrine costs. | 0–100 |
 | Useful Shrine Rewards | 75 | Reserve a share of Shrine purchases for useful or progression items. | 0–100 |
@@ -97,17 +96,18 @@ Each room keeps its own progress, so a new room never touches your other campaig
 
 ## 5. Version scope
 
-### 0.1.x — First chapters — Current
+### 0.1.x — Base campaign — Current
 
-- Village of Khalim, Hebeth and Barrier Core with every base system: shop purchases
-  as checks, currencies as items, split shield abilities, random starting loadout,
-  the three chapter orders, mastery challenges, consumables, traps and DeathLink.
+- The first 3 chapters, from Village of Khalim to Barrier Core, with every base system:
+  shop purchases as checks, currencies as items, split shield abilities, random starting
+  loadout, the three chapter orders, mission and mastery challenges, consumables, traps
+  and DeathLink.
 - Patches add the remaining chapters, up to Reckoning.
 
 ### 0.2.x — Revelations
 
 - The DLC campaign and the Chain Spear in the base campaign.
-- Chapter Select in your room's order, and Continue for replayed chapters.
+- More base system tweaks and QoL changes.
 - Soft logic balance ranks each level, so random campaigns are still fair.
 
 ### 0.3.x — Killsanity and Enemizer

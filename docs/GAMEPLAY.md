@@ -5,71 +5,91 @@ For installation, see [Install and connect](INSTALL.md).
 
 ## Chapters and victory
 
-Finish **Barrier Core** to win. Maykr reports your victory to Archipelago, even
+Finish **Hellbreaker** to win. Maykr reports your victory to Archipelago, even
 if it has to wait for a reconnect. **Chapter Order** decides how chapters open.
 
 - **Linear**: chapters open in their original order, one after the other.
 - **Random Order**: chapters open one after the other in an order shuffled for your room.
 - **Chapter Access** opens the chapters selected by **Starting Chapters**.
-  Find Access items to open the others. Barrier Core opens once you finish the
+  Find Access items to open the others. Hellbreaker opens once you finish the
   other chapters, or with its own Access item if **Goal Chapter as Item** is on.
 
-**Chapter Pool** lists eligible chapters by number or name. Hebeth (2) has the
-only Shrine and Barrier Core (3) is the goal. Both count toward **Chapter Count**.
-Use `chapter_pool: [2]` to skip Khalim or `required_chapters: [1]` to include
-it even at count two. **Route Balance** spaces out long and vehicle chapters
-in Random Order when possible.
+| | Chapter | Pickup checks | Mission Challenges | Combat Rating |
+|---:|---|---:|---:|---:|
+| 1 | Village of Khalim | 11 | | 15 |
+| 2 | Hebeth | 30 | | 19 |
+| 3 | Barrier Core | | | |
+| 4 | Sentinel Barracks | 35 | 3 | 23 |
+| 5 | The Holy City of Aratum | 34 | 3 | 25 |
+| 6 | Siege - Part 1 | 58 | 3 | 29 |
+| 7 | Siege - Part 2 | 24 | 2 | 31 |
+| 8 | Abyssal Forest | 29 | 3 | 33 |
+| 9 | Ancestral Forge | 32 | 3 | 35 |
+| 10 | The Forsaken Plains | 37 | 3 | 37 |
+| 11 | Hellbreaker | 9 | 3 | 39 |
+
+**Chapter Count** goes from 6 to 11 and includes Hellbreaker. **Chapter Pool** lists
+eligible chapters by number or name, and **Required Chapters** always includes the ones
+you pick. For example, `chapter_pool: [1, 2, 4, 6, 7, 8]` with Hellbreaker makes a
+seven-chapter campaign without Barrier Core and Aratum. Your first chapter is always on foot.
+**Route Balance** spaces out long chapters (Siege - Part 1 and The Forsaken Plains) and
+vehicle chapters (Barrier Core and Aratum) in Random Order when possible.
 
 ## Intended Logic Difficulty
 
 Choose your difficulty and modifiers in the game. Tutorials stay off during the AP session.
-**Intended Logic Difficulty** guides item placement for Slayer chapter clears and the Hebeth commander.
-It leaves chapter entry and the pickups you can reach before the fight available.
+**Intended Logic Difficulty** guides item placement for chapter clears and Demonic Essences.
+The logic waits until your equipment reaches the chapter's Combat Rating in the table above.
+Chapter entry and regular pickups don't wait for it.
 
 You start at 23 with the standard shield or 15 with **Split Shield Saw Capabilities** on.
 Each extra weapon class, capacity level or Shield Block adds 4. Other shield
 abilities and extra melee weapons add 2 each. Shield abilities count once
 you have their prerequisites. Two weapons of the same class count once.
 
-- **Ultra-Violence** (default) expects 15 for Village of Khalim and 19 for Hebeth.
+- **Ultra-Violence** (default) uses the ratings in the table.
 - **Hurt Me Plenty** adds 4 to those targets and **Aspiring Slayer** adds 8.
 - These three add 4 more for a chapter outside your starting selection.
 - **Nightmare** skips the rating check. Barrier Core uses its own vehicle in every mode.
 
-With a split shield and a Hebeth start, Shield Block or one capacity upgrade
-gets you to 19. The game lets you try the fight at any rating.
+The game lets you try any fight at any rating.
 
 ## Checks
 
 These send items to the room the first time you get them:
 
 - Mission Complete for each chapter, including Barrier Core.
-- Gold in Hebeth, including the two pickups worth 50 each.
-- Life sigils, demonic essences, toys, codex pages and weapon skins.
+- Gold, Rubies and Wraithstones on the map.
+- Weapon pods, shield rune altars and other equipment.
+- Life sigils, toys, codex pages and weapon skins.
+- The leaders that carry Demonic Essences.
+- Three Hell Fighters in The Holy City of Aratum: City Center, Cathedral and Undercity.
+- Each Mission Challenge, starting in Sentinel Barracks.
 - Secret Keys when **Add Secret Keys to Pool** is on.
 - Each Sentinel Shrine purchase.
 - Each Weapon Mastery Challenge.
 
 Chapter Select shows checks found and total checks for each chapter. Mission Complete,
-Shrine purchases and Mastery Challenges count only toward the room total.
+Mission Challenges, Shrine purchases and Mastery Challenges count only toward the room total.
 
-**Gold Pile Checks** defaults to Grouped. Hebeth has 46 small piles in 10 clusters.
-Each pile clears its own marker. The last one in a cluster sends the check.
-Individual sends a check per pile. Medium piles and chests always have their own checks.
-Hebeth's counter shows 30 checks in Grouped and 66 in Individual.
+A trail of small gold piles is a single Archipelago pickup. Medium piles and chests
+have their own checks. Challenges that count Gold, Rubies, Wraithstones or chests look at
+what you collect on the map. Currency from the room doesn't advance them.
+
+The Atlan and dragon sections have no pickup checks, but their Mission Challenges count.
 
 The automap marks each Archipelago pickup with a `?` until you collect it.
-Regular health, armor and ammo pickups work as usual. The commander in Hebeth sends
-a check when defeated. Capacity upgrades come from the room.
+Regular health, armor and ammo pickups work as usual. A leader sends a check when
+defeated. Capacity upgrades come from the room.
 
-**Progressive Health Upgrade**, **Progressive Armor Upgrade** and **Progressive Ammo Upgrade** each have
-two levels. Each health or armor level adds 10 points to its maximum. Each ammo level
-increases capacity for all six ammo types.
+**Progressive Health Upgrade** and **Progressive Armor Upgrade** have five levels each, and
+each level adds 10 points to the maximum. Ammo has one upgrade per type with two levels each:
+**Progressive Shell Ammo**, **Spike**, **Cell**, **Skull**, **Launcher** and **Reaver**.
 
-**Add Secret Keys to Pool** is off by default. Pick up the Secret Key in the Outer Ruins
-to open the secret door in Village of Khalim. With the option on, the pickup sends
-a check. Find the key in the room to reach the life sigil behind the door.
-Story keys always work locally.
+**Add Secret Keys to Pool** is off by default. Pick up a Secret Key to open the secret door
+in the same chapter. With the option on, the pickup sends a check and the key comes from the
+room. Village of Khalim, both parts of Siege, Ancestral Forge and The Forsaken Plains have
+one each. Story keys always work locally.
 
 ## Item feed
 
@@ -132,9 +152,9 @@ weight and excludes Adaptive Ammo Cache from the extra rewards.
 
 Gold, rubies and wraithstones are items. You receive them from the room and spend
 them at the Sentinel Shrine as usual. A tier with two upgrades is a single purchase.
+The pool covers every purchase: 5,925 Gold, 33 Rubies and 11 Wraithstones.
 **Currency Distribution** sets pack sizes. Concentrated uses the fewest checks.
-Balanced and Scattered split packs when space permits. Grouped uses larger packs
-to fit the same 5,925 Gold, 33 Rubies and 11 Wraithstones into fewer checks.
+Balanced and Scattered split packs when space permits.
 If starting currency leaves more packs than checks, you start with the excess packs.
 **Extra Resources** adds 20% on top of that budget by default. Set it from 0 to 100.
 
@@ -181,7 +201,6 @@ For testing, enter `noclip` in the console during play. Enter it again to turn i
 ## DeathLink
 
 **DeathLink** shares deaths while you control the Slayer on regular difficulties.
-It stays off in Pandemonium, Ultra-Nightmare and the Atlan.
 
 - **Soft**: a life sigil saves you from a DeathLink, as it would from any death.
 - **Hardcore**: a DeathLink kills you even with a life sigil.
@@ -197,7 +216,7 @@ If you lose the connection, keep playing. Maykr saves your checks and sends them
 when you reconnect. Items sent while the game was closed arrive when you return
 to the same room. **Synced** shows checks sent and items received while away.
 Maykr checks interrupted deposits automatically when you resume the campaign.
-An upgrade can wait for its weapon. A randomized Secret Key waits for Village of Khalim.
+An upgrade can wait for its weapon. A randomized Secret Key waits for its chapter.
 
 ## If the host restores an older save
 

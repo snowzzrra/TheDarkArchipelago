@@ -49,6 +49,11 @@ The Campaign menu builds one button from the room's reserved slot or an empty
 model after the list is built. New Game checks the slot again before reserving it.
 Only the bound room can use Continue or Chapter Select. The game owns the native save.
 
+Two chapters can share one map, like both parts of Siege. The mod runs `tda_part <chapter>`
+when the map loads, using the starting checkpoint. In the menu, Maykr reads the map and
+the starting checkpoint from the save. Replay needs a chapter the save has opened before,
+so Chapter Select enters the others through Continue and changes the map from there.
+
 Each room keeps its state in
 `%LOCALAPPDATA%\TheDarkArchipelago\campaigns\<SteamID>\<seed>\<team>-<slot>\`.
 Checks made offline wait there and are sent on reconnect.
