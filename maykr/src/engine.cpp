@@ -193,8 +193,6 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     paragraphs = text.find("paragraphs", "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 48 8B 15 ?? ?? ?? ?? 48 8D 4C 24 40 48 8B 12 E8 ?? ?? ?? ?? 4C 8B C3 48 8D 54 24 40");
     localized = text.find("localized", "40 53 55 56 57 48 81 EC 88 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 8B F1 49 63 E9 48 8B 0D ?? ?? ?? ?? 49 8B D8 48 8B FA 83 79 08 00 74 1E 48 8D 15 ?? ?? ?? ?? 48 8D 4C 24 20 E8 ?? ?? ?? ??");
     noclip = text.find("noclip", "48 89 5C 24 08 57 48 83 EC 20 48 8B 02 48 8B CA 48 8B DA FF 90 90 03 00 00 48 8B C8 E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 ?? 80 B8 C8 08 00 00 00");
-    if constexpr (MAYKR_PLAYTEST)
-        clear_inhibits = text.find("clearInhibits", "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 B2 01 48 8B F9 E8 ?? ?? ?? ?? 33 ED BB 01 00 00 00 84 C0 0F B6 D3 48 8B CF 0F 45 EB E8 ?? ?? ?? ?? 4C 63 47 50");
     logic = text.find("logic", "40 57 B8 40 40 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 30 40 00 00 48 8B 05 ?? ?? ?? ?? 49 8B F8 83 78 08 00 0F 84 ?? ?? ?? ??");
     auto pin_index_match = text.find("pin", "49 8B 08 48 89 9C 24 50 40 00 00 E8 ?? ?? ?? ?? 0F B7 57 0C 41 B8 02 00 00 00 48 8B C8 48 8B D8 E8 ?? ?? ?? ?? 0F B7 C8 48 8D 14 89");
     auto pin_value_match = text.find("pinValue", "48 8B 0F 48 8D 53 0C E8 ?? ?? ?? ?? 83 78 08 00 74 ?? 48 8B 0D ?? ?? ?? ?? 4C 8B 00 48 8B 11 48 8D 4C 24 20 48 8B 5A 48");
@@ -277,7 +275,6 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     local_user = relative(slot + 17);
     active_slot = relative(slot + 33);
     menu_system = relative(menu + 7);
-    details = relative(menu + 19);
     launch_type = relative(launch_type_match + 33);
     new_game_return = new_game_match + 28;
     new_game = relative(new_game_return);
@@ -296,8 +293,9 @@ Game::Game(const Catalog& catalog) : catalog(catalog) {
     inventory_type = relative(inventory_type_match + 5);
     save_system = relative(save_menu + 7);
     save_list = relative(save_menu + 34);
-    save_map = relative(save_menu + 75);
-    if (relative(save_menu + 19) != active_slot) throw std::runtime_error("Unrecognized save selector.");
+    const auto save_map = relative(save_menu + 75);
+    save_value = relative(save_map + 16);
+    if (relative(save_menu + 19) != active_slot || save_map[11] != 0xe8) throw std::runtime_error("Unrecognized save selector.");
     intern = relative(localized + 0x45);
     settings_type = relative(settings + 11);
     is_ai = relative(ai_match + 8);
@@ -674,21 +672,21 @@ Frame Game::menu_save(int part) const {
     uint32_t user = 0;
     const auto slot = selected_slot(user);
     if (!slot) return {};
-    auto save = save_name(field<const char*>(slot, 8));
+    const auto save = save_name(field<const char*>(slot, 8));
     if (save.empty()) return {};
-    const auto data = field(menu_system) ? call<Ptr>(details, field(menu_system) + 0x1340) : nullptr;
-    if (data && selected_save(data) != save) return {};
-    auto map_name = data ? field<const char*>(data, 0x28) : nullptr;
-    if (!map_name || !*map_name) {
-        // Continue can run before the chapter screen has populated its details
-        const int index = field<int>(slot);
-        const auto list = call<Ptr>(save_list, field(save_system), user);
-        if (!list || !field(list) || index < 0 || index >= field<int>(list, 8)) return {save};
-        const auto row = field(list) + size_t(index) * 0xc0;
-        if (save_name(field<const char*>(row, 0x70)) != save) return {};
-        map_name = call<const char*>(save_map, row);
-    }
-    return {save, map_name ? catalog.chapter(map_name, {}, part) : 0};
+    const int index = field<int>(slot);
+    const auto list = call<Ptr>(save_list, field(save_system), user);
+    if (!list || !field(list) || index < 0 || index >= field<int>(list, 8)) return {save};
+    const auto row = field(list) + size_t(index) * 0xc0;
+    if (save_name(field<const char*>(row, 0x70)) != save) return {};
+    const auto read = [&](const char* name) {
+        const auto value = call<Ptr>(save_value, row, name);
+        return value ? string_at(value + 0x30) : std::string{};
+    };
+    // a finished chapter leaves the save at the start of the next one
+    const auto saved_map = read("mapName");
+    const int chapter = catalog.chapter(saved_map, read("mapStartingCheckpoint"), part);
+    return {save, chapter ? chapter : catalog.chapter(saved_map)};
 }
 
 bool Game::occupied(Ptr menu) const {
@@ -722,24 +720,25 @@ void Game::report(const std::string& message) const {
 }
 
 void Game::travel(int chapter, const std::string& checkpoint) {
-    auto entry = launch_option(chapter);
-    if (!entry || !map || !player || field<unsigned short>(world, 0x15d0))
+    if (!map || !player || changing_map())
         return report("Cannot verify the chapter launch option or current map.");
+    open_map(chapter, checkpoint);
+}
+
+bool Game::open_map(int chapter, const std::string& checkpoint) {
+    auto entry = launch_option(chapter);
+    if (!entry) {
+        report("Cannot verify the chapter launch option or current map.");
+        return false;
+    }
     // MapChange reads the map string and checkpoint separately from the launch list.
     alignas(16) unsigned char request[0x180]{};
     std::memcpy(request + 0x148, entry + 0x40, 0x30);
     travel_checkpoint = checkpoint;
     field<const char*>(request, 0x178) = travel_checkpoint.c_str();
-    if (!call<bool>(map_change, request)) report("Map change refused.");
-}
-
-void Game::free_player() const {
-    const auto holds = field(player, 0x18cc0);
-    const int count = field<int>(player, 0x18cc8);
-    for (int i = 0; holds && i < count && i < 64; ++i)
-        log_line(std::format("Player was held by {} (0x{:X}).", string_at(holds + i * 0x40),
-                             field<uint64_t>(holds, i * 0x40 + 0x38)));
-    if (count) call<void>(clear_inhibits, player + 0x18c78);
+    const bool accepted = call<bool>(map_change, request);
+    if (!accepted) report("Map change refused.");
+    return accepted;
 }
 
 void Game::start_inventory(Ptr actor, bool restore, Id weapon, void (*original)(Ptr, bool)) const {
@@ -788,8 +787,10 @@ void Game::set_tutorials_disabled(bool disabled) {
     }
 }
 
+bool Game::changing_map() const { return field<unsigned short>(world, 0x15d0); }
+
 void Game::exit_level() {
-    if (system && map && !field<unsigned short>(world, 0x15d0)) call<void>(dispatch, system, "disconnect", map);
+    if (system && map && !changing_map()) call<void>(dispatch, system, "disconnect", map);
 }
 
 void Game::loaded_part(int number) {
@@ -810,14 +811,14 @@ Frame Game::frame() {
     }
     if (remote_death != map + 0x560dd8) remote_death = nullptr;
     const auto name = call<const char*>(method(map, 0xa8), map);
-    if (!name || !(state.chapter = catalog.chapter(name, {}, map == part_map ? loaded_chapter.load() : 0))) return state;
+    if (!name || !(state.chapter = catalog.chapter(name, {}, map == part_map ? loaded_chapter.load() : -1))) return state;
     if (state.save.empty() || !call<bool>(method(map, 0xc8), map)) return state;
     player = call<Ptr>(method(map, 0x4c0), map);
     if (!player || !field(player, 0x5860)) return state;
     state.player = reinterpret_cast<uintptr_t>(player);
     const int player_state = field<int>(field(player, 0x5860), 12);
     if (player_state != 4) remote_death = nullptr;
-    state.playing = player_state == 4 && !field<bool>(player, 0x2dc3) && !field<unsigned short>(world, 0x15d0) &&
+    state.playing = player_state == 4 && !field<bool>(player, 0x2dc3) && !changing_map() &&
         !field<bool>(player, 0x4170) && !field<int>(player, 0x5c08) &&
         !field<bool>(player, 0x19cd4) && !field<bool>(player, 0x37cc0) && field<bool>(player, 0x38208);
     // match the quest tracker's inactive modes and hide behind full-screen menus

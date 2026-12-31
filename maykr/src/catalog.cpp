@@ -215,7 +215,8 @@ int Catalog::chapter(std::string map, std::string_view checkpoint, int part) con
     map = path_key(std::move(map));
     for (const auto& [n, ch] : chapters) {
         if (ch.map != map) continue;
-        if (ch.checkpoints.empty() || (checkpoint.empty() ? n == part : ch.checkpoints.contains(checkpoint)))
+        // the game leaves the checkpoint empty when it opens the first part of a map
+        if (ch.checkpoints.empty() || (checkpoint.empty() ? !part || n == part : ch.checkpoints.contains(checkpoint)))
             return n;
     }
     return 0;

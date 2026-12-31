@@ -179,6 +179,7 @@ struct Bridge {
     bool playtest_changed = false;
     std::optional<ResumeRequest> pending_resume;
     int detour = 0;
+    bool finishing = false;
     Clock::time_point landed{};
 
     void cancel_resume() {
@@ -187,14 +188,11 @@ struct Bridge {
         detour = 0;
     }
 
-    // replay fails on a map this save never opened, so continue first and travel from there
+    // replay fails on a chapter this save never opened, so continue first and travel from there
     bool open_from_continue(int chapter) {
         const auto menu = engine.campaign_menu();
         const auto slot = menu_save();
-        const auto& chapters = runtime.catalog.chapters;
-        const auto saved = chapters.find(slot.chapter);
-        if (!menu || !can_continue(menu) || saved == chapters.end() || saved->second.map == chapters.at(chapter).map)
-            return false;
+        if (!menu || !can_continue(menu) || !slot.chapter || slot.chapter == chapter) return false;
         std::scoped_lock guard(mutex);
         if (frame.chapter) return false;
         detour = chapter;
@@ -219,29 +217,32 @@ struct Bridge {
         return engine.menu_save(part);
     }
 
+    int chapter_at(int position) {
+        if (position < 0) return 0;
+        std::scoped_lock guard(runtime.mutex);
+        auto c = selected(engine.selected_save());
+        if (!c) return 0;
+        // the game crashes if a card is missing, so chapters outside the room fill the end of the list
+        auto order = c->room.options.at("chapters").get<std::vector<int>>();
+        const std::set<int> room(order.begin(), order.end());
+        for (int n = 1; engine.launch_entry(n); ++n)
+            if (!room.contains(n)) order.push_back(n);
+        return static_cast<size_t>(position) < order.size() ? order.at(position) : 0;
+    }
+
     int card(Ptr& entry, const char*& map, const char*& checkpoint, int& index) {
-        int number = map ? runtime.catalog.chapter(map, checkpoint ? checkpoint : "") : 0;
+        const int number = map ? runtime.catalog.chapter(map, checkpoint ? checkpoint : "") : 0;
         index = engine.launch_index(entry);
-        if (index < 0) return number;
-        {
-            std::scoped_lock guard(runtime.mutex);
-            auto c = selected(engine.selected_save());
-            if (!c) return number;
-            // the game crashes if a card is missing, so chapters outside the room fill the end of the list
-            auto order = c->room.options.at("chapters").get<std::vector<int>>();
-            const std::set<int> room(order.begin(), order.end());
-            for (int n = 1; engine.launch_entry(n); ++n)
-                if (!room.contains(n)) order.push_back(n);
-            number = order.at(index);
-        }
+        const int shown = chapter_at(index);
+        if (!shown) return number;
         // the menu builds cards in display order, but replay needs the original entry
-        auto target = runtime.catalog.chapters.contains(number) ? engine.launch_option(number)
-                                                              : engine.launch_entry(number);
+        auto target = runtime.catalog.chapters.contains(shown) ? engine.launch_option(shown)
+                                                             : engine.launch_entry(shown);
         if (!target) return 0;
         entry = target;
         map = *reinterpret_cast<const char**>(entry + 0x40);
         checkpoint = *reinterpret_cast<const char**>(entry + 0xd8);
-        return number;
+        return shown;
     }
 
     void submit_resume(Clock::time_point now) {
@@ -340,6 +341,7 @@ struct Bridge {
                                     frame.chapter, frame.save, valid ? "queued" : "wrong map or save"));
         if (!valid) return;
         if (events.size() >= 1024) throw std::runtime_error("Too many pending console events.");
+        finishing |= command == "tda_finish";
         events.push_back({frame, std::move(command), false, via == "pickup"});
     }
 
@@ -354,6 +356,7 @@ struct Bridge {
         if (!current.playing || !current.hud_visible || current.chapter != frame.chapter || current.save != frame.save)
             engine.hud_active = false;
         int destination = 0;
+        bool leaving = false;
         {
             std::scoped_lock guard(mutex);
             destination = detour;
@@ -361,7 +364,9 @@ struct Bridge {
             if (map != engine.map || current.save != frame.save) {
                 test_commands.clear();
                 environment_only = nullptr;
+                finishing = false;
             }
+            leaving = finishing;
             map = engine.map;
             if (!current.player || current.player != frame.player) landed = Clock::now();
             if (current.chapter && (current.chapter != frame.chapter || current.save != frame.save))
@@ -393,7 +398,8 @@ struct Bridge {
             engine.notify("Archipelago connected. Open Campaign to see your save.");
         }
         playing_ap = current.chapter && selected(current.save);
-        if (playing_ap && !destination && !c->accessible(current.chapter)) {
+        // the end screen already runs under the name of the next map, which can be locked in this room
+        if (playing_ap && !destination && !leaving && !c->accessible(current.chapter)) {
             playing_ap = false;
             guard.unlock();
             engine.exit_level();
@@ -402,16 +408,10 @@ struct Bridge {
         if (playing_ap) engine.combat_frame(current, c->room.options.at("trap_safety").get<bool>());
         // flying the dragon never counts as playing
         const bool in_control = current.player && (current.playing || !current.on_foot);
-        const bool settled = playing_ap && in_control && Clock::now() - landed > 2s;
-        if (settled && destination) {
+        if (destination && playing_ap && in_control && !engine.changing_map() && Clock::now() - landed > 2s) {
             guard.unlock();
             cancel_resume();
             return engine.travel(destination, runtime.catalog.chapters.at(destination).checkpoint);
-        }
-        // the game does this itself when a chapter starts on the map you are already in
-        if (test && settled && current.playing && test->departed && *test->departed < landed) {
-            test->departed.reset();
-            engine.free_player();
         }
         engine.set_sigil_limit(playing_ap ? c->room.options.at("max_life_sigils").get<int>() : 0);
         engine.set_tutorials_disabled(disable_tutorials());
@@ -486,9 +486,6 @@ struct Bridge {
         if (test && in_control && test->travel) {
             auto trip = std::move(*test->travel);
             test->cancel();
-            test->departed.reset();
-            const auto& chapters = runtime.catalog.chapters;
-            if (chapters.at(current.chapter).map == chapters.at(trip.chapter).map) test->departed = Clock::now();
             guard.unlock();
             return engine.travel(trip.chapter, trip.checkpoint);
         }
@@ -554,6 +551,7 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
     try {
         const auto save = b.engine.selected_save();
         Ptr selected = nullptr;
+        alignas(16) unsigned char start[0x160];
         std::shared_future<void> reservation;
         std::string reason;
         {
@@ -565,7 +563,8 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
             else if (save != (c->reserved_save().empty() ? ap_save : c->reserved_save()))
                 reason = "Select the Archipelago save in Campaign.";
             else {
-                selected = b.engine.launch_option(c->room.options.at("starting_chapters").front());
+                const int first = c->room.options.at("starting_chapters").front();
+                selected = b.engine.launch_option(first);
                 if (!selected) reason = "Cannot find the starting chapter. Check the installed mod and catalog.";
                 else if (b.engine.occupied(menu) || b.engine.save_exists(save).value_or(true) ||
                          !SteamFiles{}.snapshot(saves.prefix + save).empty() || !c->reserve(save, false)) {
@@ -574,6 +573,12 @@ void new_game(Ptr menu, Ptr entry, int difficulty, bool extra) {
                 } else {
                     reservation = c->pending_write();
                     b.engine.prepare_pickups(*c);
+                    // New Game skips the checkpoint in the first part of a shared map, so nothing says which part opened
+                    if (!b.runtime.catalog.chapters.at(first).checkpoints.empty()) {
+                        std::memcpy(start, selected, sizeof(start));
+                        std::memcpy(start + 0xa8, selected + 0xd8, 0x30);
+                        selected = start;
+                    }
                 }
             }
         }
@@ -692,10 +697,14 @@ Ptr lookup(Ptr data, const char* map, const char* checkpoint) {
             b.blocked("Replay", save, chapter, "The selected save changed. Open Chapter Select again.");
             return reinterpret_cast<Ptr>(&denied);
         }
-        if (!b.access("Replay", save, chapter).open) return reinterpret_cast<Ptr>(&denied);
+        const auto access = b.access("Replay", save, chapter);
+        if (!access.open) return reinterpret_cast<Ptr>(&denied);
         b.engine.clear_notification();
         b.engine.set_tutorials_disabled(true);
-        return reinterpret_cast<Ptr>(b.open_from_continue(chapter) ? &denied : &allowed);
+        if (b.open_from_continue(chapter)) return reinterpret_cast<Ptr>(&denied);
+        if (access.finished || b.menu_save().chapter == chapter) return reinterpret_cast<Ptr>(&allowed);
+        b.blocked("Replay", save, chapter, "Cannot open this chapter yet. Replay a finished chapter first.");
+        return reinterpret_cast<Ptr>(&denied);
     } catch (...) {
         b.blocked("Replay", {}, 0, "Could not verify the selected chapter.");
         return reinterpret_cast<Ptr>(&denied);
@@ -730,6 +739,13 @@ bool map_change(Ptr command) {
         try {
             const auto checkpoint = *reinterpret_cast<const char**>(command + 0x178);
             const int n = b.runtime.catalog.chapter(map, checkpoint ? checkpoint : "");
+            // the end screen takes the map from the card's position instead of the displayed chapter
+            if (n && *reinterpret_cast<Ptr*>(command)) {
+                const int shown = b.chapter_at(n - 1);
+                const auto& chapters = b.runtime.catalog.chapters;
+                if (shown && shown != n && chapters.contains(shown))
+                    return b.engine.open_map(shown, chapters.at(shown).checkpoint);
+            }
             if (!b.access("Map change", b.engine.selected_save(), n).open) return false;
         } catch (...) {
             b.blocked("Map change", {}, 0, "Could not verify the destination chapter.");

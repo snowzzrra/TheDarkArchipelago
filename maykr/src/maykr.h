@@ -315,7 +315,6 @@ struct Playtest {
     std::map<Id, std::array<float, 3>> points;
     std::deque<Json> requests;
     std::optional<Trip> travel;
-    std::optional<Clock::time_point> departed;
     std::deque<Stop> route;
     bool touring = false;
     Id last = 0;
