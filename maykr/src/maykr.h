@@ -91,7 +91,7 @@ struct Chapter {
     Id mission_complete = 0;
 };
 struct Catalog {
-    explicit Catalog(const fs::path& file);
+    explicit Catalog(const fs::path& file, const fs::path& manifest = {});
     int chapter(std::string map, std::string_view checkpoint = {}, int part = 0) const;
     std::set<Id> locations(const Json& slot) const;
     std::map<Id, Item> items;
@@ -104,6 +104,7 @@ struct Catalog {
     std::set<Id> secret_keys;
     std::set<std::string, std::less<>> key_props;
     std::string content_version;
+    std::string warning;
     std::map<Id, std::string> replay_graphs;
     std::set<std::string> map_prefixes;
     std::map<Id, Price> prices;
@@ -242,6 +243,7 @@ public:
     bool owns(std::string_view name) const { return owned.contains(name); }
     int previous_balance(const std::string& stat) const;
     int destination() const;
+    int continue_chapter(int saved) const;
     const std::string& reserved_save() const { return reservation; }
     fs::path directory() const { return file.parent_path(); }
     bool reserve(const std::string& native, bool occupied);
@@ -323,7 +325,7 @@ struct Playtest {
 };
 
 struct Runtime {
-    explicit Runtime(const fs::path& path) : catalog(path) {}
+    explicit Runtime(const fs::path& path, const fs::path& manifest = {}) : catalog(path, manifest) {}
     Catalog catalog;
     std::mutex mutex;
     std::unique_ptr<Campaign> campaign;

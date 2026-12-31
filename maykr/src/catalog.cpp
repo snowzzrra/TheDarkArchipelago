@@ -2,9 +2,23 @@
 
 #include <algorithm>
 #include <fstream>
+#include <iomanip>
+#include <sstream>
 
 namespace maykr {
 namespace {
+std::string mod_version(const fs::path& manifest) {
+    std::ifstream mod(manifest);
+    for (std::string line; std::getline(mod, line);) {
+        std::istringstream field(line);
+        std::string key, version;
+        if (!std::getline(field, key, '=')) continue;
+        std::erase_if(key, [](char c) { return c == ' ' || c == '\t'; });
+        if (key == "version" && field >> std::quoted(version)) return version;
+    }
+    return {};
+}
+
 std::string path_key(std::string path) {
     std::replace(path.begin(), path.end(), '\\', '/');
     if (path.ends_with(".map")) path.resize(path.size() - 4);
@@ -91,11 +105,26 @@ Item decode(const Json& entry) {
 }
 }
 
-Catalog::Catalog(const fs::path& file) {
-    auto root = Json::parse(std::ifstream(file));
+Catalog::Catalog(const fs::path& file, const fs::path& manifest) {
+    auto root = Json::parse(std::ifstream(file), nullptr, false);
+    if (!manifest.empty() && !root.contains("campaigns")) {
+        warning = "Cannot read catalog.json. Install it beside winmm.dll from the same ZIP as the Atlan mod.";
+        return;
+    }
     const auto& campaigns = root.at("campaigns");
     auto campaign = std::ranges::find_if(campaigns, [](const Json& c) { return c.at("key") == "campaign/main"; });
     if (campaign == campaigns.end()) throw std::runtime_error("Campaign missing from catalog.");
+    content_version = campaign->at("content_version");
+    if (!manifest.empty()) {
+        const auto version = mod_version(manifest);
+        if (version.empty())
+            warning = "Cannot read the Atlan mod version. Reinstall The Dark Archipelago and run Apply Mods.";
+        else if (version != content_version)
+            warning = "Atlan mod " + version + " and catalog.json " + content_version + " differ. Install both from the same ZIP.";
+        else if (content_version != "0.1.1" && content_version != "0.1.2")
+            warning = "Maykr cannot read catalog.json " + content_version + ". Install the Maykr from that release.";
+        if (!warning.empty()) return;
+    }
     auto item = [&](const Json& data) -> Item& {
         auto [pos, ok] = items.emplace(data.at("id").get<Id>(), decode(data));
         if (!ok) throw std::runtime_error("Duplicate catalog item.");
@@ -143,7 +172,6 @@ Catalog::Catalog(const fs::path& file) {
             shield_capabilities.push_back(it->first);
         }
     }
-    content_version = campaign->at("content_version");
     for (const auto& chapter : campaign->at("chapters")) {
         int n = chapter.at("number");
         if (n > campaign->at("published_through").get<int>()) continue;
