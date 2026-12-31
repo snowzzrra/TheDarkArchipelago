@@ -270,6 +270,13 @@ int Campaign::destination() const {
     return 0;
 }
 
+int Campaign::continue_chapter(int saved) const {
+    if (!saved || accessible(saved)) return saved;
+    if (int next = destination()) return next;
+    if (accessible(progress.resume)) return progress.resume;
+    return room.options.at("starting_chapters").front();
+}
+
 bool Campaign::goal() const {
     return progress.finished.contains(room.options.at("chapters").back().get<int>());
 }

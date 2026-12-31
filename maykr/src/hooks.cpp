@@ -126,7 +126,8 @@ struct ResumeRequest {
 bool pickup(Ptr prop, Ptr actor, bool feedback);
 
 struct Bridge {
-    Runtime runtime{executable().parent_path() / "catalog.json"};
+    Runtime runtime{executable().parent_path() / "catalog.json",
+                    executable().parent_path() / "mods/TheDarkArchipelago/darkagesmod.txt"};
     Game engine{runtime.catalog};
     Localized localized;
     int (*paragraphs)(Ptr, Ptr);
@@ -181,6 +182,7 @@ struct Bridge {
     int detour = 0;
     bool finishing = false;
     Clock::time_point landed{};
+    Clock::time_point departed{};
 
     void cancel_resume() {
         std::scoped_lock guard(mutex);
@@ -189,9 +191,8 @@ struct Bridge {
     }
 
     // replay fails on a chapter this save never opened, so continue first and travel from there
-    bool open_from_continue(int chapter) {
+    bool open_from_continue(int chapter, const Frame& slot) {
         const auto menu = engine.campaign_menu();
-        const auto slot = menu_save();
         if (!menu || !can_continue(menu) || !slot.chapter || slot.chapter == chapter) return false;
         std::scoped_lock guard(mutex);
         if (frame.chapter) return false;
@@ -399,7 +400,8 @@ struct Bridge {
         }
         playing_ap = current.chapter && selected(current.save);
         // the end screen already runs under the name of the next map, which can be locked in this room
-        if (playing_ap && !destination && !leaving && !c->accessible(current.chapter)) {
+        const bool passing = destination || leaving || Clock::now() - departed < 5s;
+        if (playing_ap && !passing && !c->accessible(current.chapter)) {
             playing_ap = false;
             guard.unlock();
             engine.exit_level();
@@ -411,6 +413,7 @@ struct Bridge {
         if (destination && playing_ap && in_control && !engine.changing_map() && Clock::now() - landed > 2s) {
             guard.unlock();
             cancel_resume();
+            departed = Clock::now();
             return engine.travel(destination, runtime.catalog.chapters.at(destination).checkpoint);
         }
         engine.set_sigil_limit(playing_ap ? c->room.options.at("max_life_sigils").get<int>() : 0);
@@ -630,7 +633,17 @@ void resume(Ptr menu, int type) {
         const auto slot = b.menu_save();
         if (requested_save && (slot.save != requested_save || !b.can_continue(menu)))
             return b.blocked("Continue", slot.save, slot.chapter, "Could not load this slot. Select the save again.");
-        if (!b.access("Continue", slot.save, slot.chapter).open) return;
+        int chapter = slot.chapter;
+        {
+            std::scoped_lock guard(b.runtime.mutex);
+            if (auto c = b.selected(slot.save)) chapter = c->continue_chapter(slot.chapter);
+        }
+        if (!b.access("Continue", slot.save, chapter).open) return;
+        if (chapter != slot.chapter) {
+            if (!b.open_from_continue(chapter, slot))
+                b.blocked("Continue", slot.save, chapter, "Could not resume this save. Reopen Campaign.");
+            return;
+        }
         // let the menu finish selecting the slot before resuming its checkpoint
         if (requested_save || direct) {
             std::scoped_lock guard(b.mutex);
@@ -701,8 +714,9 @@ Ptr lookup(Ptr data, const char* map, const char* checkpoint) {
         if (!access.open) return reinterpret_cast<Ptr>(&denied);
         b.engine.clear_notification();
         b.engine.set_tutorials_disabled(true);
-        if (b.open_from_continue(chapter)) return reinterpret_cast<Ptr>(&denied);
-        if (access.finished || b.menu_save().chapter == chapter) return reinterpret_cast<Ptr>(&allowed);
+        const auto slot = b.menu_save();
+        if (b.open_from_continue(chapter, slot)) return reinterpret_cast<Ptr>(&denied);
+        if (access.finished || slot.chapter == chapter) return reinterpret_cast<Ptr>(&allowed);
         b.blocked("Replay", save, chapter, "Cannot open this chapter yet. Replay a finished chapter first.");
         return reinterpret_cast<Ptr>(&denied);
     } catch (...) {
@@ -1251,7 +1265,7 @@ void start() noexcept try {
         return;
     }
     if (_wcsicmp(name.c_str(), L"DOOMTheDarkAges.exe")) return;
-    log_line("Maykr started in DOOMTheDarkAges.exe.");
+    log_line("Maykr Core " MAYKR_VERSION " started in DOOMTheDarkAges.exe.");
     const bool supported = supported_build();
     auto root = local_folder();
     if (!supported) {
@@ -1296,7 +1310,13 @@ void start() noexcept try {
     if (!pending->account) throw std::runtime_error("Steam account unavailable.");
     log_line("Steam account ready. Preparing hooks.");
     bridge = pending.release();
+    const auto& warning = bridge->runtime.catalog.warning;
+    if (!warning.empty()) {
+        saves.warning = warning.c_str();
+        bridge->runtime.fail(warning);
+    }
     install(*bridge);
+    if (bridge->runtime.stopped) return;
     log_line("Waiting for the local Archipelago client.");
     if (auto cfg = wait_for_client(root, bridge->runtime.stopped)) {
         bridge->waiting_for_client = false;

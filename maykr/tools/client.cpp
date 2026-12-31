@@ -64,7 +64,7 @@ int main(int argc, char** argv) try {
     runtime.log = print;
     Simulation engine;
     Frame frame{"simulation", 0, true, 1, 0, true, true};
-    print("Commands: map NUMBER, pause, resume, die, difficulty NUMBER, sigils NUMBER, status, tda_*, quit");
+    print("Commands: map NUMBER, continue NUMBER, pause, resume, die, difficulty NUMBER, sigils NUMBER, status, tda_*, quit");
     std::jthread simulation([&](std::stop_token stop) {
         try {
             while (!stop.stop_requested() && !runtime.stopped) {
@@ -118,6 +118,8 @@ int main(int argc, char** argv) try {
                     print("Target only: " + runtime.catalog.location_names.at(stop.id) + " " + Json(stop.point).dump());
                 test->cancel();
             }
+        } else if (command == "continue" && input >> value && runtime.catalog.chapters.contains(value)) {
+            frame.chapter = c->continue_chapter(value);
         } else if (command == "map" && input >> value && runtime.catalog.chapters.contains(value)) {
             if (c->accessible(value)) frame.chapter = value;
             else print("Chapter locked.");
