@@ -196,10 +196,14 @@ def mastery_variants(mod, source, text):
 
 
 def part_switch(chapters):
-    cases, links, nodes = [], [], []
+    first, *others = sorted(chapters, key=lambda chapter: chapter["number"])
     switch = crc32(b"AP checkpoint")
     loaded = crc32(b"AP map loaded")
-    for chapter in chapters:
+    # the game opens the first part when the checkpoint is empty or unknown
+    default = crc32(b"AP first part")
+    nodes = [(default, 9000, "ExecuteConsoleCommand", f"tda_part {first['number']}")]
+    cases, links = [], []
+    for chapter in others:
         command = f"tda_part {chapter['number']}"
         target = crc32(command.encode())
         nodes.append((target, 9000 + 240 * len(nodes), "ExecuteConsoleCommand", command))
@@ -216,7 +220,8 @@ def part_switch(chapters):
             links.append((crc32(f"{pin} {target}".encode()), switch, (pin * 4 + 3) & 0xffffffff, target, 0))
     if len({link[2] for link in links}) != len(links):
         raise ValueError("Overlapping chapter checkpoints")
-    links.extend([(loaded + 1, loaded, 0, switch, 1), (loaded + 2, loaded, 2, switch, 2)])
+    links.extend([(loaded + 1, loaded, 0, default, 0), (default + 1, default, 1, switch, 1),
+                  (loaded + 2, loaded, 2, switch, 2)])
     body = f'    typeName = "AtomicString";\n    cases = {{\n        num = {len(cases)};\n'
     body += indent("".join(cases), "        ") + "    }\n"
     nodes.extend([(loaded, 9000, "MapLoaded_v2", ""), (switch, 9000, "Switch", body)])
